@@ -1149,7 +1149,7 @@ function vNotifs(){
   list.forEach(n=>n.read=true); save();
 }
 function vAbout(){
-  screen(topbar(t('about'),'')+'<div class="scroll"><div class="lang-logo" style="padding:20px 0"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div><div class="card" style="font-size:14px;line-height:1.6;color:var(--ink-2)">'+t('about_text')+'</div><div class="alert orange">'+I('info','sm')+'<span>'+t('demo_long')+'</span></div></div>','profile');
+  screen(topbar(t('about'),'')+'<div class="scroll"><div class="lang-logo" style="padding:20px 0"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div><div class="card" style="font-size:14px;line-height:1.6;color:var(--ink-2)">'+t('about_text')+'</div><div class="card" style="margin-top:12px;font-size:14px;line-height:1.6;color:var(--ink-2)"><b style="color:var(--ink)">'+t('news_title')+'</b><p style="margin:6px 0">'+t('news_intro')+'</p><ul style="margin:0;padding-inline-start:18px;display:grid;gap:6px">'+[1,2,3,4,5,6,7].map(i=>'<li>'+t('news_'+i)+'</li>').join('')+'</ul></div><div class="alert orange" style="margin-top:12px">'+I('info','sm')+'<span>'+t('demo_long')+'</span></div></div>','profile');
 }
 function vSearch(q){
   q=decodeURIComponent(q||''); const s=q.toLowerCase();
