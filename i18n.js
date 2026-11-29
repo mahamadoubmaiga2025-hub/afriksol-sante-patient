@@ -1208,3 +1208,8 @@ Object.assign(I18N.ar,{"op_simulated":"دفع تجريبي","facility_unknown":"
 Object.assign(I18N.fr,{"sim_banner":"PAIEMENT SIMULÉ — aucun débit réel"});
 Object.assign(I18N.en,{"sim_banner":"SIMULATED PAYMENT — no real charge"});
 Object.assign(I18N.ar,{"sim_banner":"دفع تجريبي — لا يوجد خصم حقيقي"});
+/* ---- avenant n° 1 (30/11/2026) : œil mot de passe (N2) et
+   confirmation du mot de passe à l'inscription (C2) ---- */
+Object.assign(I18N.fr,{"pw_show":"Afficher le mot de passe","pw_hide":"Masquer le mot de passe","pw_mismatch":"Les deux mots de passe ne correspondent pas. Vérifiez la confirmation."});
+Object.assign(I18N.en,{"pw_show":"Show password","pw_hide":"Hide password","pw_mismatch":"The two passwords do not match. Please check the confirmation."});
+Object.assign(I18N.ar,{"pw_show":"إظهار كلمة المرور","pw_hide":"إخفاء كلمة المرور","pw_mismatch":"كلمتا المرور غير متطابقتين. تحقق من التأكيد."});

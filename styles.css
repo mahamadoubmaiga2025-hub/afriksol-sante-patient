@@ -32,7 +32,7 @@ a{color:inherit;text-decoration:none}
 .iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative;flex:none;background:#fff}
 .dot{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--red);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fff}
 .brand{display:flex;align-items:center;gap:10px;flex:1}
-.brand img{height:34px}
+.brand img{height:30px}
 .brand b{font-size:17px}
 svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 svg.i.sm{width:18px;height:18px}
@@ -135,6 +135,12 @@ svg.i.lg{width:28px;height:28px}
 .f input:focus,.f select:focus,.f textarea:focus{border-color:var(--red)}
 .f textarea{min-height:90px;resize:vertical}
 .f .hint{font-size:12px;color:var(--mute);margin-top:5px}
+/* œil afficher/masquer du mot de passe (avenant N2) : bouton de 44 px
+   minimum, positionné dans le champ, sans changer la charte */
+.pwwrap{position:relative}
+.pwwrap input{padding-inline-end:52px}
+.pweye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:10px;color:var(--mute);cursor:pointer;padding:0}
+.pweye:active{color:var(--ink)}
 .f.err input,.f.err select,.f.err textarea{border-color:var(--red)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}

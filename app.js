@@ -118,7 +118,9 @@ const P = {
   store:'<path d="M3 9 5 3h14l2 6M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0zM5 13v8h14v-8"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   swap:'<path d="M17 3l4 4-4 4M21 7H9M7 21l-4-4 4-4M3 17h12"/>',
-  wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/>'
+  wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>'
 };
 function I(n, cls){ return '<svg class="i '+(cls||'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(P[n]||'')+'</svg>'; }
 const FLAG = '<span class="flag"><i style="width:40%;background:#008751"></i><span style="display:flex;flex-direction:column;flex:1"><i style="flex:1;background:#fcd116"></i><i style="flex:1;background:#e8112d"></i></span></span>';
@@ -160,6 +162,28 @@ function sheet(html, onMount){
 function closeSheet(){ const s=document.getElementById('sheet'); if(s) s.remove(); }
 function go(h){ if(location.hash===h) route(); else location.hash = h; }
 function badge(cls, txt){ return '<span class="badge '+cls+'">'+txt+'</span>'; }
+/* Champ mot de passe avec œil afficher/masquer (avenant N2, recette
+   R15) : masqué par défaut ; un appui sur l'œil affiche, un second
+   masque ; cible tactile de 44 px (CSS .pweye). Re-masquage
+   automatique en quittant l'écran : chaque écran est reconstruit par
+   screen() à la navigation, donc tout champ renaît en type="password"
+   — aucun état « affiché » ne survit à un changement d'écran, à un
+   changement de mode (connexion/inscription) ni à la fermeture d'une
+   feuille. */
+function pwField(id, labelKey, autocomplete){
+  return '<div class="f"><label>'+t(labelKey)+'</label><div class="pwwrap"><input id="'+id+'" type="password" autocomplete="'+autocomplete+'" placeholder="••••••••">'+
+    '<button type="button" class="pweye" data-pweye="'+id+'" aria-label="'+t('pw_show')+'">'+I('eye','sm')+'</button></div></div>';
+}
+function bindPwEyes(){
+  $app.querySelectorAll('[data-pweye]').forEach(b=>{ b.onclick=()=>{
+    const inp=document.getElementById(b.dataset.pweye); if(!inp) return;
+    const show = inp.type==='password';
+    inp.type = show ? 'text' : 'password';
+    b.innerHTML = I(show?'eyeoff':'eye','sm');
+    b.setAttribute('aria-label', t(show?'pw_hide':'pw_show'));
+    inp.focus();
+  }; });
+}
 function addNotif(icon, title, body){ S.notifs = S.notifs||[]; S.notifs.unshift({id:Date.now(), icon, title, body, read:false, at:Date.now()}); save(); }
 
 /* acting-for banner and profile chips */
@@ -1101,12 +1125,14 @@ function vAccount(){
       '<div class="chips" style="margin:12px 0"><button class="chip '+(mode==='in'?'on':'')+'" data-m="in">'+t('sign_in')+'</button><button class="chip '+(mode==='up'?'on':'')+'" data-m="up">'+t('sign_up')+'</button></div>'+
       (mode==='up' ? '<div class="f"><label>'+t('full_name')+'</label><input id="an" autocomplete="name" placeholder="'+t('ph_full_name')+'"></div>' : '')+
       '<div class="f"><label>'+t('email')+'</label><input id="ae" type="email" autocomplete="email" placeholder="'+t('ph_email')+'"></div>'+
-      '<div class="f"><label>'+t('password')+'</label><input id="ap" type="password" autocomplete="'+(mode==='up'?'new-password':'current-password')+'"'+(mode==='up'?' minlength="8"':'')+' placeholder="••••••••"></div>'+
+      pwField('ap','password',(mode==='up'?'new-password':'current-password'))+
+      (mode==='up' ? pwField('ap2','confirm_password','new-password') : '')+
       '<div id="aerr"></div>'+
       '<div style="margin-top:14px"><button class="btn blue" id="ago">'+(mode==='up' ? t('sign_up') : t('sign_in'))+'</button></div>'+
       (mode==='in' ? '<div style="margin-top:10px;text-align:center"><button class="lnk" id="afp">'+t('forgot_password')+'</button></div>' : '')+
       '<div style="margin-top:10px"><button class="btn ghost" id="ademo">'+t('demo_continue')+'</button></div>'+
       '<p class="demo" style="margin-top:12px">'+t('account_note')+'</p></div>','profile');
+    bindPwEyes();
     document.getElementById('ademo').onclick = ()=>{ pendingLogin = null; S.acctSeen = 1; save(); go('#/home'); };
     $app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ mode=b.dataset.m; draw(); });
     document.getElementById('ago').onclick = ()=>{
@@ -1118,6 +1144,10 @@ function vAccount(){
       /* Inscription : mot de passe d'au moins 8 caractères, comme la
          réinitialisation — rejeté côté client avant tout appel réseau. */
       if(mode==='up' && pw.length<8){ err(t('err_password')); return; }
+      /* Confirmation du mot de passe (avenant C2, recette R2) : les deux
+         saisies doivent être identiques — refus côté client, avant tout
+         appel réseau, avec un message clair traduit. */
+      if(mode==='up' && pw!==document.getElementById('ap2').value){ err(t('pw_mismatch')); return; }
       const btn = document.getElementById('ago'); btn.disabled = true;
       const act = mode==='up' ? AFK.signUp(email, pw, name) : AFK.signIn(email, pw);
       act.then(()=>{ S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
@@ -1202,11 +1232,12 @@ function vReset(){
   const drawForm = ()=>{
     screen(topbar(t('reset_title'),'')+'<div class="scroll">'+
       '<p style="font-size:14px;color:var(--ink-2);line-height:1.55;margin:2px 0 14px">'+t('reset_intro')+'</p>'+
-      '<div class="f"><label>'+t('new_password')+'</label><input id="rp1" type="password" autocomplete="new-password" placeholder="••••••••"></div>'+
-      '<div class="f"><label>'+t('confirm_password')+'</label><input id="rp2" type="password" autocomplete="new-password" placeholder="••••••••"></div>'+
+      pwField('rp1','new_password','new-password')+
+      pwField('rp2','confirm_password','new-password')+
       '<div id="rerr"></div>'+
       '<div style="margin-top:14px"><button class="btn blue" id="rgo">'+t('reset_validate')+'</button></div>'+
       '<div style="margin-top:10px;text-align:center"><button class="lnk" id="rcx">'+t('reset_cancel')+'</button></div></div>','profile');
+    bindPwEyes();
     document.getElementById('rcx').onclick=()=>{ clearRecovery(); go('#/account'); };
     document.getElementById('rgo').onclick=()=>{
       const p1=document.getElementById('rp1').value, p2=document.getElementById('rp2').value;
