@@ -17,7 +17,8 @@ const S = {
   orders: store.get('orders', []),
   ins: store.get('ins', {comp:{}, link:null}),
   notifs: store.get('notifs', null),
-  pos: null, posState: 'unknown'
+  pos: null, posState: 'unknown',
+  cur: store.get('cur', 'XOF')
 };
 /* Validation de forme de l'état persisté : un état corrompu (ancienne
    version, écriture interrompue…) retombe proprement sur des valeurs
@@ -29,7 +30,7 @@ if(!S.ins || typeof S.ins!=='object') S.ins = {comp:{}, link:null};
 else if(!S.ins.comp || typeof S.ins.comp!=='object' || Array.isArray(S.ins.comp)) S.ins = {comp:{}, link:S.ins.link||null};
 if(S.notifs!=null && !Array.isArray(S.notifs)) S.notifs = null;
 if(typeof S.who!=='string' || !S.who) S.who = 'me';
-function save(){ ['who','appts','cart','orders','ins','notifs','acctSeen'].forEach(k=>store.set(k,S[k])); }
+function save(){ ['who','appts','cart','orders','ins','notifs','acctSeen','cur'].forEach(k=>store.set(k,S[k])); }
 
 /* ---------- i18n ---------- */
 function L(){ return S.lang || 'fr'; }
@@ -41,7 +42,18 @@ function t(k, vars){
 }
 function tx(o){ if(!o) return ''; if(typeof o==='string') return o; return o[L()] || o.fr || o.en || ''; }
 const ISO = x => '⁦'+x+'⁩';
-function money(n){ return ISO(Math.round(n).toLocaleString('fr-FR').replace(/ | /g,' ') + ' FCFA'); }
+/* Devise d'affichage (profil, P22) : le FCFA reste la devise des
+   montants et du paiement ; EUR/USD ne sont qu'un équivalent indicatif
+   affiché après « ≈ » (taux fixe pour l'euro, indicatif pour le dollar). */
+const CUR = {XOF:{r:1,s:''}, EUR:{r:655.96,s:'\u20ac'}, USD:{r:600,s:'$'}};
+function fmtNum(n, dec){ return n.toLocaleString('fr-FR', dec?{minimumFractionDigits:2,maximumFractionDigits:2}:undefined).replace(/\u202f|\u00a0/g,' '); }
+function money(n){
+  let s = fmtNum(Math.round(n)) + ' FCFA';
+  const c = CUR[S.cur];
+  if(c && S.cur!=='XOF') s += ' (\u2248 ' + fmtNum(n/c.r, true) + ' ' + c.s + ')';
+  return ISO(s);
+}
+if(!CUR[S.cur]) S.cur = 'XOF';
 function nm(s){ return L()==='ar'?ISO(esc(s)):esc(s); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const LOCALE = {fr:'fr-FR', en:'en-GB', ar:'ar-u-nu-latn', fon:'fr-FR', dendi:'fr-FR'};
@@ -244,7 +256,11 @@ function vSplash(){
 
 function vLang(fromProfile){
   const langs = [['fr','Français'],['en','English'],['ar','العربية']];
-  let sel = ['fr','en','ar'].includes(S.lang) ? S.lang : 'fr';
+  /* Langue proposée par défaut au premier lancement : celle du
+     téléphone si elle est gérée (fr/en/ar), français sinon — le choix
+     reste modifiable sur cet écran et dans le profil. */
+  const phoneLang = String(navigator.language||'fr').slice(0,2).toLowerCase();
+  let sel = ['fr','en','ar'].includes(S.lang) ? S.lang : (['fr','en','ar'].includes(phoneLang) ? phoneLang : 'fr');
   const draw = ()=>{
     screen((fromProfile?topbar((window.I18N[sel].language||window.I18N.fr.language),''):'')+'<div class="scroll"><div class="lang-head">'+(fromProfile?'':'<div class="lang-logo"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div>')+'<h2>'+(window.I18N[sel].choose_lang||window.I18N.fr.choose_lang)+'</h2><p>'+(window.I18N[sel].choose_lang_sub||window.I18N.fr.choose_lang_sub)+'</p></div>'+
       langs.map(([k,n])=>'<button class="opt '+(sel===k?'on':'')+'" data-l="'+k+'"><span><b>'+n+'</b></span><span class="ck">'+I('check')+'</span></button>').join('')+
@@ -286,7 +302,7 @@ function greetKey(){ const h=new Date().getHours(); return h<12?'good_morning':h
 /* ---------- HOME ---------- */
 function vHome(){
   const me=prof('me'), a=upcoming()[0];
-  const tiles=[['record','file','#/record'],['pharmacy','pill','#/pharmacy'],['appts','calendar','#/appts'],['card','card','#/card']];
+  const tiles=[['record','file','#/record'],['pharmacy','pill','#/pharmacy'],['appts','calendar','#/appts'],['card','card','#/card'],['family','family','#/family']];
   const kids=D.PROFILES.filter(p=>p.child);
   const near=hospByDistance()[0];
   screen(brandbar()+'<div class="scroll">'+actingBanner()+
@@ -308,6 +324,17 @@ function vHome(){
   document.getElementById('sf').onsubmit=e=>{ e.preventDefault(); const q=document.getElementById('q').value.trim(); if(q) go('#/search/'+encodeURIComponent(q)); };
   $app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.act); go('#/family'); });
   bindCancel(); bindWho();
+  /* Localisation demandée une seule fois (cahier P2) : au premier
+     accueil, une feuille propose « Activer » / « Plus tard » ; le choix
+     est mémorisé (locAsked) et la demande ne réapparaît jamais. Le refus
+     ne bloque rien : l'écran Urgences permet de l'activer plus tard. */
+  if(!store.get('locAsked', 0)){
+    store.set('locAsked', 1);
+    sheet('<h3>'+t('loc_ask_t')+'</h3><p>'+t('loc_ask_p')+'</p><button class="btn" id="la">'+t('enable_loc')+'</button><div style="height:10px"></div><button class="btn ghost" id="ll">'+t('later')+'</button>', s=>{
+      s.querySelector('#ll').onclick=closeSheet;
+      s.querySelector('#la').onclick=()=>{ closeSheet(); locate(()=>{ if(!location.hash || location.hash==='#/home') route(); }); };
+    });
+  }
 }
 
 /* ---------- SOS / emergencies ---------- */
@@ -333,6 +360,9 @@ function vSos(){
       '<div class="sec">'+t('nearest_hosp')+'<span style="font-size:12px;color:var(--mute);font-weight:500">'+(S.posState==='on'?t('from_you'):t('from_cotonou'))+'</span></div>'+
       list.map(h=>'<div class="hosp"><div class="top"><span class="row" style="width:auto;flex:1"><span class="ic" style="width:40px;height:40px">'+I(h.type==='pub'?'hospital':'building','sm')+'</span><span class="tx"><b>'+esc(h.name)+'</b><small>'+esc(h.area)+' · '+t('open_24')+'</small></span></span><span class="km">≈ '+fmtKm(h.d)+'</span></div>'+
         '<div class="acts"><a class="a-call" href="tel:'+h.tel+'">'+I('phone','sm')+t('call')+' · '+ISO(h.telLabel)+'</a><a class="a-map" href="https://www.google.com/maps/dir/?api=1&destination='+h.lat+','+h.lng+'" target="_blank" rel="noopener" aria-label="map">'+I('map','sm')+'</a></div></div>').join('')+
+      '<div class="sec">'+t('duty_pharmacies')+'</div>'+
+      D.PHARMACIES.filter(x=>x.garde).map(x=>'<div class="hosp"><div class="top"><span class="row" style="width:auto;flex:1"><span class="ic" style="width:40px;height:40px">'+I('pill','sm')+'</span><span class="tx"><b>'+esc(x.name)+'</b><small>'+esc(x.area)+' · '+ISO(x.hours)+'</small></span></span>'+badge('green',t('on_duty'))+'</div>'+
+        '<div class="acts"><a class="a-map" href="#/pharmacy">'+I('pill','sm')+t('see_stock')+'</a><a class="a-map" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.name+' '+x.area+' Burkina Faso')+'" target="_blank" rel="noopener" aria-label="map">'+I('map','sm')+'</a></div></div>').join('')+
       '<div class="vital"><div class="h">'+t('vital_info')+'</div>'+
       '<div class="kv"><span>'+t('patient')+'</span><b>'+esc(fullName(p))+' ('+ageOf(p)+')</b></div><div class="kv"><span>'+t('blood_group')+'</span><b>'+p.blood+'</b></div><div class="kv"><span>'+t('allergies')+'</span><b>'+(p.allergy?tx(p.allergy):t('none_known'))+'</b></div><div class="kv"><span>'+contact[0]+'</span><b>'+esc(contact[1])+'</b></div><div class="kv" style="padding-bottom:12px"><span>'+t('health_no')+'</span><b>'+ISO(p.num)+'</b></div></div>'+
       '<p class="demo">'+t('sos_source')+'</p></div>','home');
@@ -348,11 +378,14 @@ function recItems(pid, id){ return ((D.RECORDS[pid]||{})[id])||[]; }
 function vRecord(){
   const p=cur();
   const rubrics = D.RECORD.filter(r=> p.id==='me' || ALWAYS.includes(r.id) || recItems(p.id,r.id).length);
-  screen(topbar(t('tile_record'), t('record_of',{name:nm(fullName(p))})+' · '+ISO(p.num), {noBack:true})+'<div class="scroll">'+whoChips()+demoNotice('login_see_record')+'<div class="rgrid">'+
-    rubrics.map(r=>{ const n = r.id==='appts'? upcoming(p.id).length : r.id==='bills'? allPayments().filter(x=>x.pid===p.id).length : r.id==='monthly'||r.id==='insurance'? 0 : recItems(p.id,r.id).length;
-      const label = r.id==='monthly' && p.child ? t('growth') : r.id==='insurance' ? t('insurance') : t('r_'+r.id);
-      return '<button class="rc" data-go="'+(r.id==='insurance'?'#/insurance':'#/record/'+r.id)+'"><span class="ic">'+I(r.icon,'sm')+'</span>'+(n?'<span class="n">'+n+'</span>':'')+'<b>'+label+'</b></button>'; }).join('')+
+  const labelOf = r => r.id==='monthly' && p.child ? t('growth') : r.id==='insurance' ? t('insurance') : t('r_'+r.id);
+  /* Recherche dynamique (cahier P10) : filtre les rubriques par leur
+     intitulé, au fil de la frappe. */
+  const grid = q => rubrics.filter(r=>!q || labelOf(r).toLowerCase().includes(q)).map(r=>{ const n = r.id==='appts'? upcoming(p.id).length : r.id==='bills'? allPayments().filter(x=>x.pid===p.id).length : r.id==='monthly'||r.id==='insurance'? 0 : recItems(p.id,r.id).length;
+      return '<button class="rc" data-go="'+(r.id==='insurance'?'#/insurance':'#/record/'+r.id)+'"><span class="ic">'+I(r.icon,'sm')+'</span>'+(n?'<span class="n">'+n+'</span>':'')+'<b>'+labelOf(r)+'</b></button>'; }).join('') || '<div class="card empty">'+t('nothing')+'</div>';
+  screen(topbar(t('tile_record'), t('record_of',{name:nm(fullName(p))})+' · '+ISO(p.num), {noBack:true})+'<div class="scroll">'+whoChips()+demoNotice('login_see_record')+'<div class="search" style="margin:0 0 12px">'+I('search','sm')+'<input id="rq" placeholder="'+t('search_record')+'"></div><div class="rgrid" id="rg">'+grid('')+
     '</div></div>','record');
+  document.getElementById('rq').oninput=e=>{ document.getElementById('rg').innerHTML=grid(e.target.value.trim().toLowerCase()); };
   bindWho();
 }
 function vRecordItem(id){
@@ -481,12 +514,15 @@ function bStep4(){
   let keepScroll=0;
   const draw=(docs, slotsOf)=>{
     screen(bookTop(4,t('doctor'))+'<div style="font-size:13px;color:var(--mute);margin-bottom:10px">'+esc(fac.name)+' · '+t('spec_'+B.spec)+'</div>'+
-      docs.map(d=>{ const sl=slotsOf(d); return '<div class="doc"><div class="h"><span class="av">'+d.ini+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(d.specLabel||t('spec_'+B.spec))+'</small>'+(d.rating?'<div class="star">★ '+d.rating+' <span style="color:var(--mute);font-weight:500">('+d.reviews+')</span></div>':'')+'</span></div>'+
+      /* Filtre matin / après-midi sur les créneaux (cahier P12–P14). */
+      '<div class="chips" style="margin-bottom:12px">'+[['all','all'],['am','slots_morning'],['pm','slots_afternoon']].map(([k,lk])=>'<button class="chip '+((B.slotHalf||'all')===k?'on':'')+'" data-half="'+k+'">'+t(lk)+'</button>').join('')+'</div>'+
+      docs.map(d=>{ const sl=slotsOf(d).filter(s=>{ if(!B.slotHalf||B.slotHalf==='all') return true; const hh=new Date(s).getHours(); return B.slotHalf==='am'?hh<12:hh>=12; }); return '<div class="doc"><div class="h"><span class="av">'+d.ini+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(d.specLabel||t('spec_'+B.spec))+'</small>'+(d.rating?'<div class="star">★ '+d.rating+' <span style="color:var(--mute);font-weight:500">('+d.reviews+')</span></div>':'')+'</span></div>'+
         '<div class="info">'+esc(fac.name)+(d.exp?' · '+t('years_exp',{n:d.exp}):'')+' · '+fmtKm(fac.km)+'</div><div class="slots">'+
         (sl.length?sl.map(s=>'<button class="slot '+(B.doc===d.id&&B.when===s?'on':'')+'" data-d="'+d.id+'" data-s="'+s+'">'+fmtDate(s,{weekday:'short',day:'numeric'})+' · '+ISO(fmtTime(s))+'</button>').join(''):'<span style="font-size:13px;color:var(--mute)">'+t('no_slots')+'</span>')+
         '</div><button class="btn" data-pick="'+d.id+'" '+(B.doc===d.id&&B.when?'':'disabled')+'>'+t('choose_doc')+' · '+money(fee)+'</button></div>'; }).join('')+'</div>','appt');
     const sc=$app.querySelector('.scroll'); sc.scrollTop=keepScroll;
     $app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ keepScroll=sc.scrollTop; B.doc=b.dataset.d; B.when=+b.dataset.s; draw(docs, slotsOf); });
+    $app.querySelectorAll('[data-half]').forEach(b=>b.onclick=()=>{ keepScroll=sc.scrollTop; B.slotHalf=b.dataset.half; draw(docs, slotsOf); });
     $app.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{ const d=docs.find(x=>x.id===b.dataset.pick); B.docName=d.name; B.fee=fee; B.facName=fac.name; go('#/book/5'); });
     bindWho(()=>go('#/book'));
   };
@@ -1088,14 +1124,15 @@ function purgeAccountData(){
   S.who='me'; save();
 }
 /* Écran de bienvenue après connexion réussie (cahier P8) : « Bienvenue,
-   Prénom ! » affiché ~3 s, avec bouton Continuer ; la redirection
+   Prénom ! » après une inscription, « Bon retour, Prénom » après une
+   connexion, affiché ~3 s, avec bouton Continuer ; la redirection
    automatique ne part que si l'écran est toujours affiché. */
-function vWelcome(next){
+function vWelcome(next, isNew){
   next = next || '#/home';
   const pat = (window.AFK && AFK.patient()) || {};
   const ses = (window.AFK && AFK.session()) || {};
   const first = pat.first_name || (ses.user && ses.user.name ? String(ses.user.name).split(' ')[0] : '') || (ses.user && ses.user.email ? String(ses.user.email).split('@')[0] : '');
-  screen('<div class="scroll" id="welcomeScr"><div class="ok" style="padding-top:38px"><div class="c">'+I('check','lg')+'</div><h2>'+t('welcome_name',{name:esc(first)})+'</h2><p>'+t('welcome_sub')+'</p></div>'+
+  screen('<div class="scroll" id="welcomeScr"><div class="ok" style="padding-top:38px"><div class="c">'+I('check','lg')+'</div><h2>'+t(isNew?'welcome_name':'welcome_back_name',{name:esc(first)})+'</h2><p>'+t('welcome_sub')+'</p></div>'+
     '<div style="margin-top:22px"><button class="btn" id="wgo">'+t('continue')+'</button></div></div>','profile');
   document.getElementById('wgo').onclick=()=>go(next);
   setTimeout(()=>{ if(document.getElementById('welcomeScr')) go(next); }, 3000);
@@ -1127,6 +1164,9 @@ function vAccount(){
       '<div class="f"><label>'+t('email')+'</label><input id="ae" type="email" autocomplete="email" placeholder="'+t('ph_email')+'"></div>'+
       pwField('ap','password',(mode==='up'?'new-password':'current-password'))+
       (mode==='up' ? pwField('ap2','confirm_password','new-password') : '')+
+      /* Case CGU obligatoire à l'inscription (cahier P6) : sans elle,
+         aucun appel réseau n'est fait. */
+      (mode==='up' ? '<label class="cgu"><input type="checkbox" id="acgu"><span>'+t('cgu_accept')+'</span></label>' : '')+
       '<div id="aerr"></div>'+
       '<div style="margin-top:14px"><button class="btn blue" id="ago">'+(mode==='up' ? t('sign_up') : t('sign_in'))+'</button></div>'+
       (mode==='in' ? '<div style="margin-top:10px;text-align:center"><button class="lnk" id="afp">'+t('forgot_password')+'</button></div>' : '')+
@@ -1148,9 +1188,11 @@ function vAccount(){
          saisies doivent être identiques — refus côté client, avant tout
          appel réseau, avec un message clair traduit. */
       if(mode==='up' && pw!==document.getElementById('ap2').value){ err(t('pw_mismatch')); return; }
+      /* CGU (P6) : la case doit être cochée pour créer le compte. */
+      if(mode==='up' && !document.getElementById('acgu').checked){ err(t('cgu_required')); return; }
       const btn = document.getElementById('ago'); btn.disabled = true;
       const act = mode==='up' ? AFK.signUp(email, pw, name) : AFK.signIn(email, pw);
-      act.then(()=>{ S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
+      act.then(()=>{ S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume, mode==='up'); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
     };
     const afp=document.getElementById('afp');
     if(afp) afp.onclick = ()=>{
@@ -1168,9 +1210,15 @@ function vProfile(){
   const menu=[['receipt','my_payments','#/payments'],['card','tile_card','#/card'],['shield','ins_title','#/insurance'],['calendar','tile_appts','#/appts'],['bag','my_orders','#/orders'],['file','tile_record','#/record'],['family','my_family','#/family'],['bell','notifications','#/notifs'],['globe','language','#/language'],['phone','em_contacts','#/record/contacts'],['info','about','#/about']];
   screen(topbar(t('profile'),'',{noBack:true})+'<div class="scroll"><div class="prof">'+avatar(me,62)+'<span><b>'+esc(fullName(me))+'</b><small>'+ISO(me.num)+' · '+me.city+'</small></span></div>'+
     '<div style="margin:14px 0">'+healthCard(me)+'</div><div class="menu">'+accountRow()+(window.AFK && AFK.connected() ? '<button class="row" id="lgo"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('sign_out')+'</b><small>'+esc(AFK.session().user.email)+'</small></span></button>' : '')+menu.map(([ic,k,h])=>'<button class="row" data-go="'+h+'" data-mine="1"><span class="ic">'+I(ic,'sm')+'</span><span class="tx"><b>'+t(k)+'</b>'+(k==='language'?'<small>'+t('lang_note')+'</small>':'')+'</span>'+I('chev','sm chev')+'</button>').join('')+
+    '<button class="row" id="currow"><span class="ic">'+I('globe','sm')+'</span><span class="tx"><b>'+t('currency')+'</b><small>'+(S.cur==='EUR'?'Euro (€)':S.cur==='USD'?'Dollar ($)':'FCFA')+'</small></span>'+I('chev','sm chev')+'</button>'+
     '<button class="row" id="rs"><span class="ic">'+I('refresh','sm')+'</span><span class="tx"><b>'+t('reset_demo')+'</b><small>'+t('reset_demo_s')+'</small></span></button></div><p class="demo">AfrikSol Santé · v2.0 · '+t('demo_note')+'</p></div>','profile');
   $app.querySelectorAll('[data-mine]').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.go!=='#/family'){ S.who='me'; save(); } }, true));
   const lgo=document.getElementById('lgo'); if(lgo) lgo.onclick=()=>{ purgeAccountData(); AFK.signOut(); toast(t('signed_out')); route(); };
+  /* Devise d'affichage (P22) : FCFA par défaut ; EUR/USD ajoutent un
+     équivalent indicatif « ≈ » aux montants, le paiement reste en FCFA. */
+  const crow=document.getElementById('currow'); if(crow) crow.onclick=()=>sheet('<h3>'+t('currency')+'</h3><p>'+t('currency_note')+'</p><div class="chips">'+[['XOF','FCFA'],['EUR','Euro (€)'],['USD','Dollar ($)']].map(([k,n])=>'<button class="chip '+(S.cur===k?'on':'')+'" data-cur="'+k+'">'+n+'</button>').join('')+'</div>', s=>{
+    s.querySelectorAll('[data-cur]').forEach(b=>b.onclick=()=>{ S.cur=b.dataset.cur; save(); closeSheet(); route(); });
+  });
   document.getElementById('rs').onclick=()=>sheet('<h3>'+t('reset_demo')+'</h3><p>'+t('reset_q')+'</p><button class="btn" id="y">'+t('reset_yes')+'</button>',s=>s.querySelector('#y').onclick=()=>{ try{ Object.keys(localStorage).filter(k=>k.startsWith('afk2_')&&k!=='afk2_lang').forEach(k=>localStorage.removeItem(k)); }catch(e){} location.hash='#/home'; location.reload(); });
 }
 function vNotifs(){
