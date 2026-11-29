@@ -65,6 +65,21 @@ function applyDir(){ document.documentElement.lang = L()==='dendi'?'ddn':L(); do
 /* ---------- profiles ---------- */
 function prof(id){ return D.PROFILES.find(p=>p.id===id) || D.PROFILES[0]; }
 function cur(){ return prof(S.who); }
+/* Profils présentés comme la famille de l'utilisateur. En mode
+   connecté, seuls « me » et les profils réellement rattachés au compte
+   (familyMap du backend : un membre y entre quand une action le
+   synchronise) sont visibles — les enfants fictifs de la démonstration
+   (kevin, grace, mahoutin) ne sont PAS la famille du patient réel et ne
+   doivent apparaître ni dans les pastilles de profils, ni à l'accueil,
+   ni dans l'écran Famille. En mode invité, tous les profils de
+   démonstration restent présentés. */
+function visProfiles(){
+  if(window.AFK && AFK.connected()){
+    const fam = AFK.familyMap() || {};
+    return D.PROFILES.filter(p=>p.id==='me' || fam[p.id]);
+  }
+  return D.PROFILES;
+}
 function fullName(p){ return p.first+' '+p.last; }
 function ageOf(p){ const b=new Date(p.born), n=new Date(); let a=n.getFullYear()-b.getFullYear(); if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate())) a--; return a; }
 function initials(p){ return (((p.first||'')[0]||'')+((p.last||'')[0]||'')).toUpperCase(); }
@@ -205,7 +220,7 @@ function actingBanner(){
   return '<div class="acting">'+avatar(p,30)+'<span>'+t('acting_for',{name:'<b>'+nm(p.first)+'</b>'})+'</span><button data-me>'+t('back_to_me')+'</button></div>';
 }
 function whoChips(){
-  return '<div class="who">'+D.PROFILES.map(p=>'<button class="'+(S.who===p.id?'on':'')+'" data-who="'+p.id+'">'+avatar(p,26)+'<span>'+(p.id==='me'?t('you'):esc(p.first))+'</span></button>').join('')+'</div>';
+  return '<div class="who">'+visProfiles().map(p=>'<button class="'+(S.who===p.id?'on':'')+'" data-who="'+p.id+'">'+avatar(p,26)+'<span>'+(p.id==='me'?t('you'):esc(p.first))+'</span></button>').join('')+'</div>';
 }
 function bindWho(after){
   $app.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.who); after?after():route(); });
@@ -230,19 +245,41 @@ function hospByDistance(){ const o=S.pos||D.OUAGA; return D.ER_HOSPITALS.map(h=>
 
 /* ---------- demo seed ---------- */
 function at(days, hh, mm){ const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+days); if(d.getDay()===0) d.setDate(d.getDate()+1); d.setHours(hh,mm||0); return d.getTime(); }
+/* Éléments de démonstration du mode invité, marqués demo:true : en mode
+   connecté ils sont retirés de l'état local (purgeDemoLocal) puis
+   réamorcés à la déconnexion (purgeAccountData) — jamais mélangés aux
+   données du compte. */
+function demoAppts(){
+  return [
+    {id:'A1', demo:true, pid:'me', doctor:'Dr Seydou Ouédraogo', spec:'gen', facility:'CHU Yalgado', when:at(3,9,30), fee:2000, mode:'mobile', pay:{op:'Orange Money', paid:2025, ref:'PAY-41827730'}, status:'ok', created:Date.now()},
+    {id:'A2', demo:true, pid:'kevin', doctor:'Dr Aminata Sawadogo', spec:'ped', facility:'CHU Pédiatrique Charles de Gaulle', when:at(5,10,0), fee:2000, mode:'mobile', pay:{op:'Moov Money', paid:2025, ref:'PAY-41829154'}, status:'ok', created:Date.now()}
+  ];
+}
+function demoNotifs(){
+  return [
+    {id:1, demo:true, icon:'shield', title:t('n_welcome_t'), body:t('n_welcome_b'), read:false, at:Date.now()},
+    {id:2, demo:true, icon:'syringe', title:t('n_vacc_t'), body:t('n_vacc_b'), read:false, at:Date.now()-36e5}
+  ];
+}
 function seed(){
-  if(!S.appts){
-    S.appts=[
-      {id:'A1', pid:'me', doctor:'Dr Seydou Ouédraogo', spec:'gen', facility:'CHU Yalgado', when:at(3,9,30), fee:2000, mode:'mobile', pay:{op:'Orange Money', paid:2025, ref:'PAY-41827730'}, status:'ok', created:Date.now()},
-      {id:'A2', pid:'kevin', doctor:'Dr Aminata Sawadogo', spec:'ped', facility:'CHU Pédiatrique Charles de Gaulle', when:at(5,10,0), fee:2000, mode:'mobile', pay:{op:'Moov Money', paid:2025, ref:'PAY-41829154'}, status:'ok', created:Date.now()}
-    ];
-  }
-  if(!S.notifs){
-    S.notifs=[
-      {id:1, icon:'shield', title:t('n_welcome_t'), body:t('n_welcome_b'), read:false, at:Date.now()},
-      {id:2, icon:'syringe', title:t('n_vacc_t'), body:t('n_vacc_b'), read:false, at:Date.now()-36e5}
-    ];
-  }
+  if(!S.appts) S.appts = demoAppts();
+  if(!S.notifs) S.notifs = demoNotifs();
+  save();
+}
+/* Mode connecté : retirer de l'état local les éléments de démonstration
+   amorcés par seed() (rendez-vous A1/A2, notifications d'accueil). Les
+   identifiants A1/A2 et 1/2 sont aussi reconnus sans marqueur : les
+   états persistés par les versions d'avant le marqueur demo les portent
+   tels quels, et aucun élément créé par l'utilisateur ne peut porter
+   ces identifiants (les siens sont des horodatages). Les éléments créés
+   par l'utilisateur — y compris en attente de synchronisation
+   (pendingSync) — sont conservés. Le profil courant est ramené à « me »
+   s'il désignait un enfant fictif non rattaché au compte. */
+function purgeDemoLocal(){
+  if(!(window.AFK && AFK.connected())) return;
+  if(Array.isArray(S.appts)) S.appts = S.appts.filter(a=>!(a.demo || a.id==='A1' || a.id==='A2'));
+  if(Array.isArray(S.notifs)) S.notifs = S.notifs.filter(n=>!(n.demo || ((n.id===1 || n.id===2) && !n.sbId)));
+  if(S.who!=='me' && !visProfiles().some(p=>p.id===S.who)) S.who='me';
   save();
 }
 
@@ -303,7 +340,7 @@ function greetKey(){ const h=new Date().getHours(); return h<12?'good_morning':h
 function vHome(){
   const me=prof('me'), a=upcoming()[0];
   const tiles=[['record','file','#/record'],['pharmacy','pill','#/pharmacy'],['appts','calendar','#/appts'],['card','card','#/card'],['family','family','#/family']];
-  const kids=D.PROFILES.filter(p=>p.child);
+  const kids=visProfiles().filter(p=>p.child);
   const near=hospByDistance()[0];
   screen(brandbar()+'<div class="scroll">'+actingBanner()+
     '<div class="hello"><small>'+t(greetKey())+'</small><h2>'+esc(fullName(me))+'</h2><p>'+t('how_help')+'</p></div>'+
@@ -397,9 +434,15 @@ function vRecordItem(id){
     const list=S.appts.filter(a=>a.pid===p.id).sort((a,b)=>b.when-a.when);
     body = (list.length? list.map(a=>apptCard(a,true)).join('') : '<div class="card empty">'+t('no_appt')+'</div>')+'<div style="margin-top:14px"><button class="btn" data-go="#/book">'+I('calplus','sm')+t('book_now')+'</button></div>';
   } else if(id==='monthly'){
-    const w=D.WEIGHTS[p.id], m=D.MONTHS[L()]||D.MONTHS.fr, mx=Math.max(...w), mn=Math.min(...w)-1;
-    body = '<div class="card"><b style="font-size:14.5px">'+t('weight_kg')+'</b><div class="bars" style="margin-bottom:20px">'+w.map((v,i)=>'<div style="height:'+(20+80*(v-mn)/(mx-mn))+'%"><em>'+String(v).replace('.',',')+'</em><span>'+m[i]+'</span></div>').join('')+'</div></div>'+
-      recItems(p.id,'vitals').map(itemHtml).join('');
+    /* Courbe de poids : donnée de démonstration (DATA.WEIGHTS), vidée
+       en mode connecté par backend.js — sans courbe, seules les
+       constantes réelles relues sont listées. */
+    const w=D.WEIGHTS[p.id], m=D.MONTHS[L()]||D.MONTHS.fr;
+    let chart='';
+    if(w && w.length){ const mx=Math.max(...w), mn=Math.min(...w)-1;
+      chart = '<div class="card"><b style="font-size:14.5px">'+t('weight_kg')+'</b><div class="bars" style="margin-bottom:20px">'+w.map((v,i)=>'<div style="height:'+(20+80*(v-mn)/(mx-mn))+'%"><em>'+String(v).replace('.',',')+'</em><span>'+m[i]+'</span></div>').join('')+'</div></div>';
+    }
+    body = chart + recItems(p.id,'vitals').map(itemHtml).join('') || '<div class="card empty">'+t('nothing')+'</div>';
   } else {
     body = recItems(p.id,id).map(itemHtml).join('') || '<div class="card empty">'+t('nothing')+'</div>';
   }
@@ -878,7 +921,7 @@ setInterval(()=>{
 
 /* ---------- FAMILY ---------- */
 function vFamily(){
-  const me=prof('me'), kids=D.PROFILES.filter(p=>p.child);
+  const me=prof('me'), kids=visProfiles().filter(p=>p.child);
   const kidCard=k=>{ const nx=upcoming(k.id)[0], due=recItems(k.id,'vacc').some(v=>v.b&&v.b[0]==='orange');
     return '<div class="kid'+(S.who===k.id?' on':'')+'"><div class="kh">'+avatar(k,56)+'<div class="tx"><b>'+esc(fullName(k))+'</b><small>'+t('yrs',{n:ageOf(k)})+' · '+ISO(k.num)+'</small>'+
       '<div class="bdg">'+(k.ownLogin?badge('blue',t('own_login')):badge('green',t('managed_by_you')))+(due?badge('orange',t('n_vacc_t')):'')+'</div></div></div>'+
@@ -1040,6 +1083,7 @@ function linkSheet(after, prefill){
    (commandes, rendez-vous, assurance, notifications) au format local. */
 window.AFK_MERGE = function(h){
   if(!h) return;
+  purgeDemoLocal();
   S.ins = S.ins || {comp:{}, link:null};
   S.ins.comp = S.ins.comp || {};
   /* Déduplication sur l'identifiant backend : un élément local déjà
@@ -1121,6 +1165,12 @@ function purgeAccountData(){
      (accueil, carte, SOS, dossier) ne montre encore les données du
      compte précédent. */
   if(window.AFK && AFK.resetDemoData) AFK.resetDemoData();
+  /* Réamorcer les éléments de démonstration du mode invité s'ils
+     avaient été retirés à la connexion : l'invité retrouve son jeu
+     complet (rendez-vous A1/A2, notifications d'accueil). Les éléments
+     locaux de l'utilisateur (créés ou en attente) sont conservés. */
+  if(!(S.appts||[]).some(a=>a.demo || a.id==='A1' || a.id==='A2')) S.appts = demoAppts().concat(S.appts||[]);
+  if(!(S.notifs||[]).some(n=>n.demo || n.id===1 || n.id===2)) S.notifs = (S.notifs||[]).concat(demoNotifs());
   S.who='me'; save();
 }
 /* Écran de bienvenue après connexion réussie (cahier P8) : « Bienvenue,
@@ -1192,7 +1242,7 @@ function vAccount(){
       if(mode==='up' && !document.getElementById('acgu').checked){ err(t('cgu_required')); return; }
       const btn = document.getElementById('ago'); btn.disabled = true;
       const act = mode==='up' ? AFK.signUp(email, pw, name) : AFK.signIn(email, pw);
-      act.then(()=>{ S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume, mode==='up'); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
+      act.then(()=>{ purgeDemoLocal(); S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume, mode==='up'); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
     };
     const afp=document.getElementById('afp');
     if(afp) afp.onclick = ()=>{
@@ -1334,6 +1384,7 @@ function route(){
   if(recovery) clearRecovery();
   if(!S.lang && location.hash!=='#/lang'){ return vSplash(); }
   seed();
+  purgeDemoLocal();
   const h=(location.hash||'#/home').replace(/^#\/?/,''); const [p,...a]=h.split('/');
   /* Action en attente de connexion : conservée tant qu'on est sur
      l'écran compte (ou qu'on vient d'y être envoyé par requireLogin),

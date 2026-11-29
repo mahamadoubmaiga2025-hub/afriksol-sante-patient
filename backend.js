@@ -68,7 +68,9 @@
       var me0 = (D.PROFILES || []).find(function (x) { return x.id === 'me'; });
       demoSnapshot = {
         me: me0 ? JSON.parse(JSON.stringify(me0)) : null,
-        records: JSON.parse(JSON.stringify(D.RECORDS || {}))
+        records: JSON.parse(JSON.stringify(D.RECORDS || {})),
+        weights: JSON.parse(JSON.stringify(D.WEIGHTS || {})),
+        guardian: D.GUARDIAN ? JSON.parse(JSON.stringify(D.GUARDIAN)) : null
       };
     } catch (e) { demoSnapshot = null; }
   })();
@@ -88,6 +90,42 @@
       Object.keys(D.RECORDS).forEach(function (pid) { if (!(pid in recs)) delete D.RECORDS[pid]; });
       Object.keys(recs).forEach(function (pid) { D.RECORDS[pid] = recs[pid]; });
     }
+    if (D.WEIGHTS && demoSnapshot.weights) {
+      var wts = JSON.parse(JSON.stringify(demoSnapshot.weights));
+      Object.keys(D.WEIGHTS).forEach(function (pid) { if (!(pid in wts)) delete D.WEIGHTS[pid]; });
+      Object.keys(wts).forEach(function (pid) { D.WEIGHTS[pid] = wts[pid]; });
+    }
+    if (D.GUARDIAN && demoSnapshot.guardian) {
+      var gd = JSON.parse(JSON.stringify(demoSnapshot.guardian));
+      Object.keys(D.GUARDIAN).forEach(function (k) { if (!(k in gd)) delete D.GUARDIAN[k]; });
+      Object.keys(gd).forEach(function (k) { D.GUARDIAN[k] = gd[k]; });
+    }
+  };
+
+  /* Mode connecté : le dossier ne doit contenir QUE des données réelles.
+     Les éléments de démonstration de DATA.RECORDS (le dossier riche
+     d'« Aïcha » et des enfants fictifs) n'ont pas de marqueur sb ;
+     pullRecords ne remplaçait que les éléments sb de 6 rubriques, donc
+     la démo restait affichée à côté du réel — et une dizaine de rubriques
+     (labs, imaging, doctors, bills, history…) n'étant alimentées par
+     aucun appel backend, elles restaient fictives pour toujours, même
+     connecté. Cette purge retire, pour TOUS les profils et TOUTES les
+     rubriques, tout élément non marqué sb, et vide les courbes de poids
+     fictives (DATA.WEIGHTS). Idempotente ; appelée à chaque injection
+     d'identité réelle (applyRealProfile) et au début de chaque relecture
+     du dossier (pullRecords). La restauration complète à la déconnexion
+     est assurée par resetDemoData (instantané ci-dessus). */
+  AFK.purgeDemoRecords = function () {
+    var D = window.DATA;
+    if (!D) return;
+    if (D.RECORDS) Object.keys(D.RECORDS).forEach(function (pid) {
+      var R = D.RECORDS[pid];
+      if (!R) return;
+      Object.keys(R).forEach(function (s) {
+        if (Array.isArray(R[s])) R[s] = R[s].filter(function (x) { return !!(x && x.sb); });
+      });
+    });
+    if (D.WEIGHTS) Object.keys(D.WEIGHTS).forEach(function (pid) { delete D.WEIGHTS[pid]; });
   };
 
   function saveAuth(data, email) {
@@ -270,6 +308,14 @@
     var blood = p.blood_group || p.blood;
     if (blood) me.blood = blood;
     me.real = true;
+    /* Le « responsable légal » affiché pour les enfants (SOS, verso de
+       la carte) est le titulaire du compte : on y met l'identité réelle
+       dès qu'elle est connue, jamais le nom fictif de la démonstration. */
+    if (D.GUARDIAN && (fn || ln)) {
+      D.GUARDIAN.name = (fn + ' ' + ln).trim();
+      var gtel = p.phone || p.contact_phone || p.telephone;
+      if (gtel) D.GUARDIAN.tel = String(gtel);
+    }
     /* Contact d'urgence et dates de carte : tant que les vraies données
        ne sont pas connues, on n'affiche PAS celles de la démonstration —
        un numéro fictif présenté comme le contact d'urgence du patient
@@ -278,6 +324,10 @@
        dès qu'elles aboutissent. */
     me.contact = null;
     me.issued = ''; me.expires = '';
+    /* Même logique pour l'allergie affichée sur l'écran SOS : effacée
+       d'office, puis rechargée depuis la base ci-dessous — sans ligne
+       réelle, aucune allergie fictive n'est présentée comme la sienne. */
+    me.allergy = null;
     rest('/emergency_contacts?patient_id=eq.' + p.id + '&select=full_name,relationship,phone&order=is_primary.desc&limit=1').then(function (rows) {
       var c = first(rows);
       if (c && c.full_name) me.contact = { name: c.full_name, rel: c.relationship || '', tel: c.phone || '' };
@@ -294,6 +344,9 @@
       var a = first(rows);
       if (a && a.label) me.allergy = { fr: a.label, en: a.label, ar: a.label };
     }).catch(function () {});
+    /* Identité réelle en place : le dossier ne doit plus contenir
+       aucune donnée de démonstration (voir purgeDemoRecords). */
+    AFK.purgeDemoRecords();
   };
   /* Démarrage : session + dossier déjà en cache local → identité réelle
      injectée immédiatement, avant le premier écran. */
@@ -687,6 +740,11 @@
   AFK.pullRecords = function (localByPatient) {
     var D = window.DATA;
     if (!D || !D.RECORDS || !localByPatient) return Promise.resolve(null);
+    /* Avant toute injection : purger les éléments de démonstration de
+       TOUTES les rubriques (pas seulement les 6 alimentées ci-dessous) —
+       les rubriques sans équivalent backend (labs, imaging, doctors,
+       bills, history…) deviennent vides au lieu de rester fictives. */
+    AFK.purgeDemoRecords();
     var ids = Object.keys(localByPatient);
     if (!ids.length) return Promise.resolve(null);
     var inList = ids.join(',');
