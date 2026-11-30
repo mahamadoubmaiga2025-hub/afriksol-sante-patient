@@ -342,7 +342,50 @@ function exitDemo(){
    ====================================================== */
 function vSplash(){
   $app.innerHTML = '<div class="screen splash"><img src="assets/logo-mark.png" alt="" class="splash-mark"><h2>AfrikSol <span>Santé</span></h2><div class="loader"><b></b></div></div>';
-  setTimeout(()=>{ go(!S.lang ? '#/lang' : '#/home'); }, 2200);
+  /* Premier lancement (aucune langue choisie) : la présentation P5
+     passe avant l'écran de langue — sauf si elle a déjà été vue, ou si
+     la langue a déjà été choisie (ancien parcours). */
+  setTimeout(()=>{ go(!S.lang ? (store.get('introSeen',0) ? '#/lang' : '#/intro') : '#/home'); }, 2200);
+}
+
+/* ---------- Présentation au premier lancement (cahier P5) ----------
+   Au tout premier lancement seulement : 3 écrans qui défilent seuls
+   (~4,5 s chacun ; points et « Passer » pour naviguer) — (1) la carte
+   de santé et le dossier numériques, (2) les rendez-vous et la
+   pharmacie, (3) les urgences sans compte. En bas : le choix de la
+   langue (les 3 mêmes options que l'écran Langue, avec la même
+   persistance — le choix fait ici vaut choix de langue) puis
+   « Se connecter », « S'inscrire », « Continuer sans compte » (→
+   accueil invité réel). Le drapeau persisté introSeen fait qu'on ne
+   la revoit jamais. */
+function vIntro(){
+  const langs = [['fr','Français'],['en','English'],['ar','العربية']];
+  const phoneLang = String(navigator.language||'fr').slice(0,2).toLowerCase();
+  let sel = ['fr','en','ar'].includes(S.lang) ? S.lang : (['fr','en','ar'].includes(phoneLang) ? phoneLang : 'fr');
+  const slides = [['card','intro_1_t','intro_1_s'],['calplus','intro_2_t','intro_2_s'],['siren','intro_3_t','intro_3_s']];
+  let slide = 0, timer = null;
+  const tr = k => (window.I18N[sel] && window.I18N[sel][k]) || window.I18N.fr[k] || k;
+  const stop = ()=>{ if(timer){ clearTimeout(timer); timer = null; } };
+  const draw = ()=>{
+    stop();
+    const sl = slides[slide];
+    screen('<div class="scroll" id="introScr"><div class="lang-head"><div class="lang-logo"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div></div>'+
+      '<div class="card" style="text-align:center;padding:28px 20px"><span class="lockic" style="width:84px;height:84px">'+I(sl[0],'lg')+'</span><h2 style="font-size:20px;margin:4px 0 8px">'+tr(sl[1])+'</h2><p style="font-size:14.5px;color:var(--mute);line-height:1.55;margin:0">'+tr(sl[2])+'</p></div>'+
+      '<div style="display:flex;justify-content:center;gap:7px;margin:14px 0 2px">'+slides.map((_,i)=>'<button data-dt="'+i+'" aria-label="'+(i+1)+'" style="width:'+(i===slide?'22':'8')+'px;height:8px;border-radius:6px;border:0;padding:0;background:'+(i===slide?'var(--red)':'var(--line)')+'"></button>').join('')+'</div>'+
+      '<div style="text-align:center;min-height:28px">'+(slide<slides.length-1?'<button class="lnk" id="iskip">'+tr('intro_skip')+'</button>':'')+'</div>'+
+      '<div class="sec" style="margin-top:6px">'+tr('language')+'</div><div class="chips">'+langs.map(([k,n])=>'<button class="chip '+(sel===k?'on':'')+'" data-l="'+k+'">'+n+'</button>').join('')+'</div>'+
+      '<div style="margin-top:18px;display:grid;gap:10px"><button class="btn blue" id="iin">'+tr('sign_in')+'</button><button class="btn" id="iup">'+tr('sign_up')+'</button><button class="btn ghost" id="iguest">'+tr('intro_guest')+'</button></div></div>');
+    document.documentElement.dir = sel==='ar'?'rtl':'ltr'; document.documentElement.lang = sel;
+    $app.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ sel=b.dataset.l; draw(); });
+    $app.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{ slide=+b.dataset.dt; draw(); });
+    const sk=document.getElementById('iskip'); if(sk) sk.onclick=()=>{ slide=slides.length-1; draw(); };
+    const commit = next => { stop(); S.lang=sel; store.set('lang',sel); store.set('introSeen',1); applyDir(); seed(); next(); };
+    document.getElementById('iin').onclick=()=>commit(()=>go('#/account'));
+    document.getElementById('iup').onclick=()=>commit(()=>{ accountMode='up'; go('#/account'); });
+    document.getElementById('iguest').onclick=()=>commit(()=>go('#/home'));
+    if(slide<slides.length-1) timer=setTimeout(()=>{ if(document.getElementById('introScr')){ slide++; draw(); } }, 4500);
+  };
+  draw();
 }
 
 function vLang(fromProfile){
@@ -390,6 +433,28 @@ function bindCancel(){
 }
 function greetKey(){ const h=new Date().getHours(); return h<12?'good_morning':h<18?'good_afternoon':'good_evening'; }
 
+/* ---------- Section « À traiter en priorité » (cahier P9) ----------
+   Accueil CONNECTÉ uniquement : le prochain rendez-vous à venir, les
+   commandes en cours non terminées et les vaccins à rappel proche
+   présents dans le dossier relu, regroupés en haut de l'accueil —
+   chaque ligne mène à son écran. Section absente si rien à traiter.
+   L'invité réel a son propre accueil (vHomeGuest) et le mode démo
+   garde l'accueil actuel : cette section n'y apparaît pas (la garde
+   isConnected la réserve aux sessions réelles). */
+function prioritySection(){
+  if(!isConnected()) return '';
+  const rows=[];
+  const a=upcoming()[0];
+  if(a) rows.push('<button class="row" data-go="#/appts"><span class="ic">'+I('calendar','sm')+'</span><span class="tx"><b>'+esc(a.doctor)+'</b><small>'+fmtDT(a.when)+' · '+esc(a.facility)+'</small></span>'+I('chev','sm chev')+'</button>');
+  activeOrders().forEach(o=>rows.push('<button class="row" data-go="#/order/'+o.id+'"><span class="ic">'+I(o.mode==='delivery'?'pin':'store','sm')+'</span><span class="tx"><b>'+orderStatusLine(o)+'</b><small>'+t('trk_follow')+' · '+o.id+'</small></span>'+I('chev','sm chev')+'</button>'));
+  /* Vaccins à rappel proche : repérés par le badge du dossier relu
+     (« Rappel bientôt » / « Booster soon »…) — un vaccin « À jour »
+     n'a rien à traiter et ne produit aucune ligne. */
+  visProfiles().forEach(p=>{ recItems(p.id,'vacc').forEach(it=>{ const bl=tx(it.b&&it.b[1]); if(/rappel|booster|due|قريب|معزز/i.test(bl)) rows.push('<button class="row" data-pvacc="'+p.id+'"><span class="ic">'+I('syringe','sm')+'</span><span class="tx"><b>'+esc(tx(it.t))+'</b><small>'+esc(tx(it.s))+'</small></span>'+I('chev','sm chev')+'</button>'); }); });
+  if(!rows.length) return '';
+  return '<div class="sec">'+t('prio_title')+'</div><div class="list">'+rows.join('')+'</div>';
+}
+
 /* ---------- HOME ---------- */
 function vHome(){
   if(guestReal()) return vHomeGuest();
@@ -401,6 +466,7 @@ function vHome(){
     '<div class="hello"><small>'+t(greetKey())+'</small><h2>'+esc(fullName(me))+'</h2><p>'+t('how_help')+'</p></div>'+
     '<div class="sos" role="button" data-go="#/sos"><span class="ic">'+I('siren','lg')+'</span><span class="sx"><b>'+t('emergencies')+'</b><small>'+t('sos_sub')+'</small></span><a class="call" href="tel:15" onclick="event.stopPropagation()">'+I('phone','sm')+'15</a></div>'+
     '<div class="offline"><i></i>'+t('offline_ok')+'</div>'+
+    prioritySection()+
     ((window.AFK && !AFK.connected()) ? '<button class="trkcard" data-go="#/account"><span class="ic">'+I('shield')+'</span><span class="tx"><small>'+t('account')+'</small><b>'+t('account_off')+'</b></span>'+I('chev','sm chev')+'</button>' : '')+
     (inDemo() ? '<button class="btn ghost" id="xdemo" style="width:100%;margin-top:10px">'+t('demo_exit')+'</button>' : '')+
     activeOrders().slice(0,2).map(o=>'<button class="trkcard" data-go="#/order/'+o.id+'"><span class="ic">'+I(o.mode==='delivery'?'pin':'store')+'</span><span class="tx"><small>'+t('trk_follow')+' · '+o.id+'</small><b>'+orderStatusLine(o)+'</b></span>'+I('chev','sm chev')+'</button>').join('')+
@@ -416,6 +482,7 @@ function vHome(){
     '</div>','home');
   document.getElementById('sf').onsubmit=e=>{ e.preventDefault(); const q=document.getElementById('q').value.trim(); if(q) go('#/search/'+encodeURIComponent(q)); };
   $app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.act); go('#/family'); });
+  $app.querySelectorAll('[data-pvacc]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.pvacc, true); go('#/record/vacc'); });
   const xd=document.getElementById('xdemo'); if(xd) xd.onclick=()=>exitDemo();
   bindCancel(); bindWho();
   /* Localisation demandée une seule fois (cahier P2) : au premier
@@ -534,12 +601,28 @@ function vRecord(){
   const p=cur();
   const rubrics = D.RECORD.filter(r=> p.id==='me' || ALWAYS.includes(r.id) || recItems(p.id,r.id).length);
   const labelOf = r => r.id==='monthly' && p.child ? t('growth') : r.id==='insurance' ? t('insurance') : t('r_'+r.id);
+  /* Onglets de catégorie (cahier P10) : correspondance rubrique →
+     catégorie établie sur les identifiants de sections de data.js —
+     Résultats = labs/imaging ; Traitements = rx/treat ; Suivi =
+     reports/vitals/vacc et monthly (courbe de poids/croissance, qui
+     est un suivi) ; Antécédents = history/family/chronic/allergy/
+     hosp/surgery/blood ; Administratif = bills/orders/certs/contacts/
+     insurance/docs/doctors et appts (les rendez-vous du dossier). */
+  const REC_CAT = {labs:'resultats', imaging:'resultats', rx:'traitements', treat:'traitements',
+    reports:'suivi', vitals:'suivi', vacc:'suivi', monthly:'suivi',
+    history:'antecedents', family:'antecedents', chronic:'antecedents', allergy:'antecedents', hosp:'antecedents', surgery:'antecedents', blood:'antecedents',
+    bills:'admin', orders:'admin', certs:'admin', contacts:'admin', insurance:'admin', docs:'admin', doctors:'admin', appts:'admin'};
+  const TABS = [['all','all'],['suivi','tab_suivi'],['resultats','tab_resultats'],['traitements','tab_traitements'],['antecedents','tab_antecedents'],['admin','tab_admin']];
+  let tab='all';
   /* Recherche dynamique (cahier P10) : filtre les rubriques par leur
-     intitulé, au fil de la frappe. */
-  const grid = q => rubrics.filter(r=>!q || labelOf(r).toLowerCase().includes(q)).map(r=>{ const n = r.id==='appts'? upcoming(p.id).length : r.id==='bills'? allPayments().filter(x=>x.pid===p.id).length : r.id==='monthly'||r.id==='insurance'? 0 : recItems(p.id,r.id).length;
+     intitulé, au fil de la frappe — combinée à l'onglet actif. */
+  const grid = q => rubrics.filter(r=>(tab==='all' || REC_CAT[r.id]===tab) && (!q || labelOf(r).toLowerCase().includes(q))).map(r=>{ const n = r.id==='appts'? upcoming(p.id).length : r.id==='bills'? allPayments().filter(x=>x.pid===p.id).length : r.id==='monthly'||r.id==='insurance'? 0 : recItems(p.id,r.id).length;
       return '<button class="rc" data-go="'+(r.id==='insurance'?'#/insurance':'#/record/'+r.id)+'"><span class="ic">'+I(r.icon,'sm')+'</span>'+(n?'<span class="n">'+n+'</span>':'')+'<b>'+labelOf(r)+'</b></button>'; }).join('') || '<div class="card empty">'+t('nothing')+'</div>';
-  screen(topbar(t('tile_record'), t('record_of',{name:nm(fullName(p))})+' · '+ISO(p.num), {noBack:true})+'<div class="scroll">'+whoChips()+demoNotice('login_see_record')+'<div class="search" style="margin:0 0 12px">'+I('search','sm')+'<input id="rq" placeholder="'+t('search_record')+'"></div><div class="rgrid" id="rg">'+grid('')+
+  const tabsHtml = ()=>TABS.map(([k,lk])=>'<button class="chip '+(tab===k?'on':'')+'" data-tab="'+k+'">'+t(lk)+'</button>').join('');
+  screen(topbar(t('tile_record'), t('record_of',{name:nm(fullName(p))})+' · '+ISO(p.num), {noBack:true})+'<div class="scroll">'+whoChips()+demoNotice('login_see_record')+'<div class="search" style="margin:0 0 12px">'+I('search','sm')+'<input id="rq" placeholder="'+t('search_record')+'"></div><div class="chips" id="rtabs" style="margin:0 0 12px">'+tabsHtml()+'</div><div class="rgrid" id="rg">'+grid('')+
     '</div></div>','record');
+  const bindTabs = ()=>{ $app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; document.getElementById('rtabs').innerHTML=tabsHtml(); bindTabs(); document.getElementById('rg').innerHTML=grid(document.getElementById('rq').value.trim().toLowerCase()); }); };
+  bindTabs();
   document.getElementById('rq').oninput=e=>{ document.getElementById('rg').innerHTML=grid(e.target.value.trim().toLowerCase()); };
   bindWho();
 }
@@ -673,16 +756,25 @@ function bStep4(){
   const fac=D.FACILITIES[B.type].find(f=>f.id===B.fac); if(!fac) return go('#/book');
   const fee=D.FACILITY_TYPES.find(f=>f.id===B.type).fee;
   let keepScroll=0;
+  const dayKey = ts => { const d=new Date(ts); return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); };
   const draw=(docs, slotsOf)=>{
+    /* Jours proposés (toutes sources de créneaux confondues), pour le
+       filtre par jour (cahier P12–P14) ; un jour mémorisé qui n'est
+       plus proposé (autre établissement) est oublié. */
+    const dayTs=[]; { const seen={}; docs.forEach(d=>slotsOf(d).forEach(s=>{ const k=dayKey(s); if(!seen[k]){ seen[k]=1; dayTs.push(s); } })); dayTs.sort((a,b)=>a-b); }
+    if(B.slotDay && !dayTs.some(ts=>dayKey(ts)===B.slotDay)) B.slotDay=null;
     screen(bookTop(4,t('doctor'))+'<div style="font-size:13px;color:var(--mute);margin-bottom:10px">'+esc(fac.name)+' · '+t('spec_'+B.spec)+'</div>'+
+      /* Filtre par jour des créneaux (cahier P12–P14). */
+      '<div class="chips" style="margin-bottom:8px"><button class="chip '+(!B.slotDay?'on':'')+'" data-day="">'+t('all')+'</button>'+dayTs.map(ts=>'<button class="chip '+(B.slotDay===dayKey(ts)?'on':'')+'" data-day="'+dayKey(ts)+'">'+fmtDate(ts,{weekday:'short',day:'numeric'})+'</button>').join('')+'</div>'+
       /* Filtre matin / après-midi sur les créneaux (cahier P12–P14). */
       '<div class="chips" style="margin-bottom:12px">'+[['all','all'],['am','slots_morning'],['pm','slots_afternoon']].map(([k,lk])=>'<button class="chip '+((B.slotHalf||'all')===k?'on':'')+'" data-half="'+k+'">'+t(lk)+'</button>').join('')+'</div>'+
-      docs.map(d=>{ const sl=slotsOf(d).filter(s=>{ if(!B.slotHalf||B.slotHalf==='all') return true; const hh=new Date(s).getHours(); return B.slotHalf==='am'?hh<12:hh>=12; }); return '<div class="doc"><div class="h"><span class="av">'+d.ini+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(d.specLabel||t('spec_'+B.spec))+'</small>'+(d.rating?'<div class="star">★ '+d.rating+' <span style="color:var(--mute);font-weight:500">('+d.reviews+')</span></div>':'')+'</span></div>'+
+      docs.map(d=>{ const sl=slotsOf(d).slice().sort((a,b)=>a-b).filter(s=>{ if(B.slotDay && dayKey(s)!==B.slotDay) return false; if(!B.slotHalf||B.slotHalf==='all') return true; const hh=new Date(s).getHours(); return B.slotHalf==='am'?hh<12:hh>=12; }); return '<div class="doc"><div class="h"><span class="av">'+d.ini+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(d.specLabel||t('spec_'+B.spec))+'</small>'+(d.rating?'<div class="star">★ '+d.rating+' <span style="color:var(--mute);font-weight:500">('+d.reviews+')</span></div>':'')+'</span></div>'+
         '<div class="info">'+esc(fac.name)+(d.exp?' · '+t('years_exp',{n:d.exp}):'')+' · '+fmtKm(fac.km)+'</div><div class="slots">'+
         (sl.length?sl.map(s=>'<button class="slot '+(B.doc===d.id&&B.when===s?'on':'')+'" data-d="'+d.id+'" data-s="'+s+'">'+fmtDate(s,{weekday:'short',day:'numeric'})+' · '+ISO(fmtTime(s))+'</button>').join(''):'<span style="font-size:13px;color:var(--mute)">'+t('no_slots')+'</span>')+
         '</div><button class="btn" data-pick="'+d.id+'" '+(B.doc===d.id&&B.when?'':'disabled')+'>'+t('choose_doc')+' · '+money(fee)+'</button></div>'; }).join('')+'</div>','appt');
     const sc=$app.querySelector('.scroll'); sc.scrollTop=keepScroll;
     $app.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ keepScroll=sc.scrollTop; B.doc=b.dataset.d; B.when=+b.dataset.s; draw(docs, slotsOf); });
+    $app.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{ keepScroll=sc.scrollTop; B.slotDay=b.dataset.day||null; draw(docs, slotsOf); });
     $app.querySelectorAll('[data-half]').forEach(b=>b.onclick=()=>{ keepScroll=sc.scrollTop; B.slotHalf=b.dataset.half; draw(docs, slotsOf); });
     $app.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{ const d=docs.find(x=>x.id===b.dataset.pick); B.docName=d.name; B.fee=fee; B.facName=fac.name; go('#/book/5'); });
     bindWho(()=>go('#/book'));
@@ -1386,13 +1478,24 @@ function vProfile(){
   const head = gr
     ? '<div class="card empty" style="text-align:center;margin-bottom:14px"><span class="lockic">'+I('lock','lg')+'</span><b style="display:block;font-size:16px;color:var(--ink);margin-bottom:6px">'+t('locked_title')+'</b><span>'+t('locked_text')+'</span></div>'
     : '<div class="prof">'+avatar(me,62)+'<span><b>'+esc(fullName(me))+'</b><small>'+ISO(me.num)+' · '+me.city+'</small></span></div>'+'<div style="margin:14px 0">'+healthCard(me)+'</div>';
+  /* Regroupement Préférences / Sécurité (cahier P22) : les lignes
+     existantes sont DÉPLACÉES sous deux intitulés de section —
+     Préférences = langue, notifications, devise d'affichage (la
+     localisation n'a pas de ligne propre au Profil : elle se gère
+     depuis l'écran Urgences, aucune ligne inventée) ; Sécurité =
+     compte (mot de passe) et déconnexion. Aucune ligne supprimée. */
+  const rowOf = ([ic,k,h])=>'<button class="row" data-go="'+h+'" data-mine="1"><span class="ic">'+I(ic,'sm')+'</span><span class="tx"><b>'+t(k)+'</b>'+(k==='language'?'<small>'+t('lang_note')+'</small>':'')+'</span>'+I('chev','sm chev')+'</button>';
+  const mainMenu = menu.filter(([ic,k])=>k!=='language' && k!=='notifications');
+  const prefRows = menu.filter(([ic,k])=>k==='language' || k==='notifications').map(rowOf).join('')+
+    '<button class="row" id="currow"><span class="ic">'+I('globe','sm')+'</span><span class="tx"><b>'+t('currency')+'</b><small>'+(S.cur==='EUR'?'Euro (€)':S.cur==='USD'?'Dollar ($)':'FCFA')+'</small></span>'+I('chev','sm chev')+'</button>';
   screen(topbar(t('profile'),'',{noBack:true})+'<div class="scroll">'+head+
-    '<div class="menu">'+accountRow()+(window.AFK && AFK.connected() ? '<button class="row" id="lgo"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('sign_out')+'</b><small>'+esc(AFK.session().user.email)+'</small></span></button>' : '')+
+    '<div class="menu">'+
     (gr ? '<button class="row" id="pdsc"><span class="ic">'+I('eye','sm')+'</span><span class="tx"><b>'+t('demo_discover')+'</b><small>'+t('demo_discover_s')+'</small></span>'+I('chev','sm chev')+'</button>' : '')+
     (inDemo() ? '<button class="row" id="pdx"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('demo_exit')+'</b></span>'+I('chev','sm chev')+'</button>' : '')+
-    menu.map(([ic,k,h])=>'<button class="row" data-go="'+h+'" data-mine="1"><span class="ic">'+I(ic,'sm')+'</span><span class="tx"><b>'+t(k)+'</b>'+(k==='language'?'<small>'+t('lang_note')+'</small>':'')+'</span>'+I('chev','sm chev')+'</button>').join('')+
-    '<button class="row" id="currow"><span class="ic">'+I('globe','sm')+'</span><span class="tx"><b>'+t('currency')+'</b><small>'+(S.cur==='EUR'?'Euro (€)':S.cur==='USD'?'Dollar ($)':'FCFA')+'</small></span>'+I('chev','sm chev')+'</button>'+
-    '<button class="row" id="rs"><span class="ic">'+I('refresh','sm')+'</span><span class="tx"><b>'+t('reset_demo')+'</b><small>'+t('reset_demo_s')+'</small></span></button></div><p class="demo">AfrikSol Santé · v2.0'+(gr?'':' · '+t('demo_note'))+'</p></div>','profile');
+    mainMenu.map(rowOf).join('')+
+    '<button class="row" id="rs"><span class="ic">'+I('refresh','sm')+'</span><span class="tx"><b>'+t('reset_demo')+'</b><small>'+t('reset_demo_s')+'</small></span></button></div>'+
+    '<div class="sec">'+t('sec_prefs')+'</div><div class="menu">'+prefRows+'</div>'+
+    '<div class="sec">'+t('sec_security')+'</div><div class="menu">'+accountRow()+(window.AFK && AFK.connected() ? '<button class="row" id="lgo"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('sign_out')+'</b><small>'+esc(AFK.session().user.email)+'</small></span></button>' : '')+'</div><p class="demo">AfrikSol Santé · v2.0'+(gr?'':' · '+t('demo_note'))+'</p></div>','profile');
   $app.querySelectorAll('[data-mine]').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.go!=='#/family'){ S.who='me'; save(); } }, true));
   const lgo=document.getElementById('lgo'); if(lgo) lgo.onclick=()=>{ purgeAccountData(); AFK.signOut(); toast(t('signed_out')); route(); };
   const pdsc=document.getElementById('pdsc'); if(pdsc) pdsc.onclick=()=>enterDemo();
@@ -1519,7 +1622,7 @@ function route(){
      (navigation, retour…) efface le jeton de récupération : il ne doit
      pas rester utilisable en session après coup. */
   if(recovery) clearRecovery();
-  if(!S.lang && location.hash!=='#/lang'){ return vSplash(); }
+  if(!S.lang && location.hash!=='#/lang' && location.hash!=='#/intro'){ return vSplash(); }
   seed();
   purgeDemoLocal();
   /* Hors mode démo, seed() n'amorce plus rien : garantir des tableaux
@@ -1546,6 +1649,7 @@ function route(){
   if(pendingLogin){ if(p!=='account' && !pendingLogin.armed) pendingLogin=null; else pendingLogin.armed=false; }
   switch(p){
     case '': case 'home': return vHome();
+    case 'intro': return vIntro();
     case 'lang': return vLang(false);
     case 'language': return vLang(true);
     case 'sos': return vSos();

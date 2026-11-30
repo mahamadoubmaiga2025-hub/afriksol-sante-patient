@@ -793,7 +793,13 @@
           if (!pid) return;
           push(pid, 'reports', {
             t: sFor(function (lg) { return c.motif || lk(lg, 'rec_consultation'); }),
-            s: sFor(function (lg) { return orgName(c.org_id) + ' · ' + dstrL(c.created_at, lg) + (c.notes ? ' · ' + c.notes : ''); }),
+            /* Compte rendu patient (avenant N8) : le détail affiché est la
+               CONDUITE À TENIR (colonne conduite_a_tenir, migration 037) —
+               JAMAIS la colonne historique notes, dont le contenu mélange
+               notes privées du médecin et compte rendu. Colonne absente
+               (migration non encore appliquée) ou vide : aucune ligne de
+               détail, le motif reste le titre. */
+            s: sFor(function (lg) { return orgName(c.org_id) + ' · ' + dstrL(c.created_at, lg) + (c.conduite_a_tenir ? ' · ' + c.conduite_a_tenir : ''); }),
             b: ['green', DONE], sb: true, sbId: 'cons-' + c.id
           });
         });
