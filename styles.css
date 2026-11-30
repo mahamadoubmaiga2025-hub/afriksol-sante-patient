@@ -523,6 +523,8 @@ svg.i.lg{width:28px;height:28px}
 .splash img.splash-mark{width:120px}
 .lang-logo{display:flex;align-items:center;justify-content:center;gap:10px}
 .lang-logo img{width:54px!important}
+.lang-head .lang-logo img{width:30px!important}
+.lang-head .lang-logo b{font-size:20px}
 .lang-logo b{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .lang-logo b span{color:var(--red)}
 .nc-logo.nc-mark{width:48px}
