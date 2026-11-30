@@ -1,9 +1,9 @@
 /* AfrikSol Santé — mise en cache pour un usage hors ligne (les appels d'urgence passent par le téléphone, sans internet) */
-const CACHE = 'afriksolsante-bf-v17';
+const CACHE = 'afriksolsante-bf-v18';
 /* Fichiers critiques : le shell et les scripts. Si l'un d'eux échoue,
    l'installation échoue comme avant — pas d'application hors-ligne
    bancale. */
-const CRITICAL = ['./','index.html','styles.css?v=23','i18n.js?v=23','data.js?v=23','backend.js?v=23','qrcode.min.js?v=23','app.js?v=23','manifest.webmanifest'];
+const CRITICAL = ['./','index.html','styles.css?v=24','i18n.js?v=24','data.js?v=24','backend.js?v=24','qrcode.min.js?v=24','app.js?v=24','manifest.webmanifest'];
 /* Assets lourds ou décoratifs : précachés « au mieux ». Un échec
    (coupure réseau pendant l'installation) est journalisé mais ne bloque
    pas l'installation ; le handler fetch ci-dessous les mettra en cache

@@ -12,6 +12,7 @@ const S = {
   lang: store.get('lang', null),
   acctSeen: store.get('acctSeen', 0),
   who: store.get('who', 'me'),
+  demoMode: store.get('demoMode', false),
   appts: store.get('appts', null),
   cart: store.get('cart', {}),
   orders: store.get('orders', []),
@@ -30,7 +31,8 @@ if(!S.ins || typeof S.ins!=='object') S.ins = {comp:{}, link:null};
 else if(!S.ins.comp || typeof S.ins.comp!=='object' || Array.isArray(S.ins.comp)) S.ins = {comp:{}, link:S.ins.link||null};
 if(S.notifs!=null && !Array.isArray(S.notifs)) S.notifs = null;
 if(typeof S.who!=='string' || !S.who) S.who = 'me';
-function save(){ ['who','appts','cart','orders','ins','notifs','acctSeen','cur'].forEach(k=>store.set(k,S[k])); }
+if(typeof S.demoMode!=='boolean') S.demoMode = !!S.demoMode;
+function save(){ ['who','appts','cart','orders','ins','notifs','acctSeen','cur','demoMode'].forEach(k=>store.set(k,S[k])); }
 
 /* ---------- i18n ---------- */
 function L(){ return S.lang || 'fr'; }
@@ -65,19 +67,37 @@ function applyDir(){ document.documentElement.lang = L()==='dendi'?'ddn':L(); do
 /* ---------- profiles ---------- */
 function prof(id){ return D.PROFILES.find(p=>p.id===id) || D.PROFILES[0]; }
 function cur(){ return prof(S.who); }
+/* ---------- modes d'accès ----------
+   Trois états, un seul jeu de règles :
+   - connecté : une session de compte est active — données réelles
+     seules (correctif v23, inchangé) ;
+   - mode démonstration (S.demoMode) : choisi EXPLICITEMENT par le
+     visiteur (« Découvrir la démonstration ») — le jeu de données
+     fictif actuel, étiqueté Démonstration ;
+   - invité réel (défaut) : pas de compte et pas de démo — les vraies
+     fonctionnalités prévues sans compte par le cahier (§9 : accueil
+     P3 avec tuiles à cadenas, urgences P4 réelles, localisation P2),
+     et les espaces personnels derrière un écran verrouillé, jamais
+     derrière des données fictives. */
+function isConnected(){ return !!(window.AFK && AFK.connected()); }
+function inDemo(){ return !isConnected() && !!S.demoMode; }
+function guestReal(){ return !isConnected() && !S.demoMode; }
 /* Profils présentés comme la famille de l'utilisateur. En mode
    connecté, seuls « me » et les profils réellement rattachés au compte
    (familyMap du backend : un membre y entre quand une action le
    synchronise) sont visibles — les enfants fictifs de la démonstration
    (kevin, grace, mahoutin) ne sont PAS la famille du patient réel et ne
    doivent apparaître ni dans les pastilles de profils, ni à l'accueil,
-   ni dans l'écran Famille. En mode invité, tous les profils de
-   démonstration restent présentés. */
+   ni dans l'écran Famille. En invité réel, aucun membre fictif non
+   plus : seul « me » subsiste (les écrans personnels sont verrouillés).
+   En mode démonstration, tous les profils de démonstration restent
+   présentés, comme avant. */
 function visProfiles(){
-  if(window.AFK && AFK.connected()){
+  if(isConnected()){
     const fam = AFK.familyMap() || {};
     return D.PROFILES.filter(p=>p.id==='me' || fam[p.id]);
   }
+  if(!S.demoMode) return D.PROFILES.filter(p=>p.id==='me');
   return D.PROFILES;
 }
 function fullName(p){ return p.first+' '+p.last; }
@@ -147,7 +167,8 @@ const P = {
   swap:'<path d="M17 3l4 4-4 4M21 7H9M7 21l-4-4 4-4M3 17h12"/>',
   wifi:'<path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r="1"/>',
   eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
-  eyeoff:'<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>'
+  eyeoff:'<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>',
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
 };
 function I(n, cls){ return '<svg class="i '+(cls||'')+'" viewBox="0 0 24 24" aria-hidden="true">'+(P[n]||'')+'</svg>'; }
 const FLAG = '<span class="flag"><i style="width:40%;background:#008751"></i><span style="display:flex;flex-direction:column;flex:1"><i style="flex:1;background:#fcd116"></i><i style="flex:1;background:#e8112d"></i></span></span>';
@@ -220,7 +241,10 @@ function actingBanner(){
   return '<div class="acting">'+avatar(p,30)+'<span>'+t('acting_for',{name:'<b>'+nm(p.first)+'</b>'})+'</span><button data-me>'+t('back_to_me')+'</button></div>';
 }
 function whoChips(){
-  return '<div class="who">'+visProfiles().map(p=>'<button class="'+(S.who===p.id?'on':'')+'" data-who="'+p.id+'">'+avatar(p,26)+'<span>'+(p.id==='me'?t('you'):esc(p.first))+'</span></button>').join('')+'</div>';
+  /* Invité réel : la pastille « me » ne montre pas les initiales du
+     profil fictif — une icône neutre à la place (aucune identité
+     inventée n'est présentée comme celle du visiteur). */
+  return '<div class="who">'+visProfiles().map(p=>'<button class="'+(S.who===p.id?'on':'')+'" data-who="'+p.id+'">'+((guestReal() && p.id==='me')?'<span class="av" style="width:26px;height:26px">'+I('user','sm')+'</span>':avatar(p,26))+'<span>'+(p.id==='me'?t('you'):esc(p.first))+'</span></button>').join('')+'</div>';
 }
 function bindWho(after){
   $app.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.who); after?after():route(); });
@@ -262,25 +286,55 @@ function demoNotifs(){
   ];
 }
 function seed(){
+  /* Le jeu de démonstration n'appartient qu'au mode démonstration
+     explicite : ni le mode connecté ni l'invité réel ne l'amorcent. */
+  if(!inDemo()) return;
   if(!S.appts) S.appts = demoAppts();
   if(!S.notifs) S.notifs = demoNotifs();
   save();
 }
-/* Mode connecté : retirer de l'état local les éléments de démonstration
-   amorcés par seed() (rendez-vous A1/A2, notifications d'accueil). Les
-   identifiants A1/A2 et 1/2 sont aussi reconnus sans marqueur : les
-   états persistés par les versions d'avant le marqueur demo les portent
-   tels quels, et aucun élément créé par l'utilisateur ne peut porter
-   ces identifiants (les siens sont des horodatages). Les éléments créés
-   par l'utilisateur — y compris en attente de synchronisation
+/* Retrait des éléments de démonstration de l'état local (rendez-vous
+   A1/A2, notifications d'accueil — marqueur demo ou identifiants
+   d'origine des versions d'avant le marqueur). Les éléments créés par
+   l'utilisateur — y compris en attente de synchronisation
    (pendingSync) — sont conservés. Le profil courant est ramené à « me »
-   s'il désignait un enfant fictif non rattaché au compte. */
-function purgeDemoLocal(){
-  if(!(window.AFK && AFK.connected())) return;
+   s'il désignait un profil non visible dans le mode courant. Utilisé
+   en mode connecté (purgeDemoLocal) et en invité réel (états hérités
+   des versions précédentes, sortie du mode démo). */
+function stripDemoLocal(){
   if(Array.isArray(S.appts)) S.appts = S.appts.filter(a=>!(a.demo || a.id==='A1' || a.id==='A2'));
   if(Array.isArray(S.notifs)) S.notifs = S.notifs.filter(n=>!(n.demo || ((n.id===1 || n.id===2) && !n.sbId)));
   if(S.who!=='me' && !visProfiles().some(p=>p.id===S.who)) S.who='me';
   save();
+}
+/* Mode connecté : retirer de l'état local les éléments de démonstration
+   amorcés par seed() — jamais mélangés aux données du compte. */
+function purgeDemoLocal(){
+  if(!(window.AFK && AFK.connected())) return;
+  stripDemoLocal();
+}
+/* Entrée dans le mode démonstration (choix explicite du visiteur) :
+   le jeu complet est garanti, même après une session connectée qui
+   l'avait purgé (v23) — réamorçage du seed si les éléments de
+   démonstration sont absents. Les données DATA (dossier, profils)
+   sont celles de l'instantané de démonstration, restauré à la
+   déconnexion par resetDemoData. */
+function enterDemo(){
+  S.demoMode = true; S.acctSeen = 1;
+  if(!(S.appts||[]).some(a=>a.demo || a.id==='A1' || a.id==='A2')) S.appts = demoAppts().concat(S.appts||[]);
+  if(!(S.notifs||[]).some(n=>n.demo || n.id===1 || n.id===2)) S.notifs = (S.notifs||[]).concat(demoNotifs());
+  save();
+  go('#/home');
+}
+/* Sortie du mode démonstration : retour à l'accueil invité réel.
+   Aucune donnée fictive ne doit rester visible : les éléments démo de
+   l'état local sont retirés (les écrans personnels de l'invité réel
+   sont verrouillés, son accueil ne lit pas les données démo). */
+function exitDemo(){
+  S.demoMode = false; S.who = 'me';
+  stripDemoLocal();
+  save();
+  go('#/home');
 }
 
 /* ======================================================
@@ -338,6 +392,7 @@ function greetKey(){ const h=new Date().getHours(); return h<12?'good_morning':h
 
 /* ---------- HOME ---------- */
 function vHome(){
+  if(guestReal()) return vHomeGuest();
   const me=prof('me'), a=upcoming()[0];
   const tiles=[['record','file','#/record'],['pharmacy','pill','#/pharmacy'],['appts','calendar','#/appts'],['card','card','#/card'],['family','family','#/family']];
   const kids=visProfiles().filter(p=>p.child);
@@ -347,6 +402,7 @@ function vHome(){
     '<div class="sos" role="button" data-go="#/sos"><span class="ic">'+I('siren','lg')+'</span><span class="sx"><b>'+t('emergencies')+'</b><small>'+t('sos_sub')+'</small></span><a class="call" href="tel:15" onclick="event.stopPropagation()">'+I('phone','sm')+'15</a></div>'+
     '<div class="offline"><i></i>'+t('offline_ok')+'</div>'+
     ((window.AFK && !AFK.connected()) ? '<button class="trkcard" data-go="#/account"><span class="ic">'+I('shield')+'</span><span class="tx"><small>'+t('account')+'</small><b>'+t('account_off')+'</b></span>'+I('chev','sm chev')+'</button>' : '')+
+    (inDemo() ? '<button class="btn ghost" id="xdemo" style="width:100%;margin-top:10px">'+t('demo_exit')+'</button>' : '')+
     activeOrders().slice(0,2).map(o=>'<button class="trkcard" data-go="#/order/'+o.id+'"><span class="ic">'+I(o.mode==='delivery'?'pin':'store')+'</span><span class="tx"><small>'+t('trk_follow')+' · '+o.id+'</small><b>'+orderStatusLine(o)+'</b></span>'+I('chev','sm chev')+'</button>').join('')+
     '<div class="sec">'+t('what_do')+'</div><div class="grid2">'+
     tiles.map(([k,ic,h])=>'<button class="tile" data-go="'+h+'"><span class="ic">'+I(ic)+'</span><b>'+t('tile_'+k)+'</b><small>'+t('tile_'+k+'_s')+'</small></button>').join('')+'</div>'+
@@ -360,6 +416,7 @@ function vHome(){
     '</div>','home');
   document.getElementById('sf').onsubmit=e=>{ e.preventDefault(); const q=document.getElementById('q').value.trim(); if(q) go('#/search/'+encodeURIComponent(q)); };
   $app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.act); go('#/family'); });
+  const xd=document.getElementById('xdemo'); if(xd) xd.onclick=()=>exitDemo();
   bindCancel(); bindWho();
   /* Localisation demandée une seule fois (cahier P2) : au premier
      accueil, une feuille propose « Activer » / « Plus tard » ; le choix
@@ -372,6 +429,65 @@ function vHome(){
       s.querySelector('#la').onclick=()=>{ closeSheet(); locate(()=>{ if(!location.hash || location.hash==='#/home') route(); }); };
     });
   }
+}
+
+/* ---------- Accueil invité réel (cahier §9, P3) ----------
+   Le visiteur sans compte et hors mode démo : aucune identité fictive,
+   les vraies fonctions libres (urgences, annuaire de proximité), les
+   5 tuiles AVEC CADENAS — toucher une tuile ouvre l'invitation à se
+   connecter — et l'entrée explicite dans la démonstration. */
+function vHomeGuest(){
+  const tiles=[['record','file','#/record'],['pharmacy','pill','#/pharmacy'],['appts','calendar','#/appts'],['card','card','#/card'],['family','family','#/family']];
+  const near=hospByDistance()[0];
+  screen(brandbar()+'<div class="scroll">'+
+    '<div class="hello"><small>'+t(greetKey())+'</small><h2>'+t('welcome_guest')+'</h2><p>'+t('how_help')+'</p></div>'+
+    '<div class="sos" role="button" data-go="#/sos"><span class="ic">'+I('siren','lg')+'</span><span class="sx"><b>'+t('emergencies')+'</b><small>'+t('sos_sub')+'</small></span><a class="call" href="tel:15" onclick="event.stopPropagation()">'+I('phone','sm')+'15</a></div>'+
+    '<div class="offline"><i></i>'+t('offline_ok')+'</div>'+
+    '<div class="card" style="margin-top:12px"><b style="font-size:15px">'+t('account')+'</b><p style="font-size:13.5px;color:var(--mute);margin:6px 0 12px;line-height:1.45">'+t('guest_note')+'</p>'+
+    '<button class="btn blue" data-go="#/account">'+t('sign_in')+'</button><div style="height:10px"></div><button class="btn ghost" id="gup">'+t('sign_up')+'</button></div>'+
+    '<div class="sec">'+t('what_do')+'</div><div class="grid2">'+
+    tiles.map(([k,ic,h])=>'<button class="tile" data-lock="'+h+'"><span class="lk">'+I('lock','sm')+'</span><span class="ic">'+I(ic)+'</span><b>'+t('tile_'+k)+'</b><small>'+t('tile_'+k+'_s')+'</small></button>').join('')+'</div>'+
+    '<button class="btn ghost" id="gdemo" style="width:100%;margin-top:14px">'+t('demo_discover')+'</button>'+
+    '<p class="demo" style="text-align:center;margin-top:8px">'+t('demo_discover_s')+'</p>'+
+    '<div class="sec">'+t('near_you')+'<span style="font-size:12px;color:var(--mute);font-weight:500">'+t('from_cotonou')+'</span></div><div class="list">'+
+    '<div class="row hrow"><span class="ic">'+I('hospital')+'</span><span class="tx"><b>'+esc(near.name)+'</b><small>≈ '+fmtKm(near.d)+' · '+t('open_24')+'</small></span><a class="mini call" href="tel:'+near.tel+'" aria-label="'+t('call')+'">'+I('phone','sm')+'</a></div>'+
+    [['hospital','tile_hosp','tile_hosp_s','#/hospitals'],['store','tile_garde','tile_garde_s','#/pharmacies']].map(([ic,k,s,h])=>'<button class="row" data-go="'+h+'"><span class="ic">'+I(ic)+'</span><span class="tx"><b>'+t(k)+'</b><small>'+t(s)+'</small></span>'+I('chev','sm chev')+'</button>').join('')+'</div>'+
+    '</div>','home');
+  document.getElementById('gup').onclick=()=>{ accountMode='up'; go('#/account'); };
+  document.getElementById('gdemo').onclick=()=>enterDemo();
+  $app.querySelectorAll('[data-lock]').forEach(b=>b.onclick=()=>lockSheet());
+  /* Localisation demandée une seule fois (cahier P2), comme sur
+     l'accueil connecté/démo. */
+  if(!store.get('locAsked', 0)){
+    store.set('locAsked', 1);
+    sheet('<h3>'+t('loc_ask_t')+'</h3><p>'+t('loc_ask_p')+'</p><button class="btn" id="la">'+t('enable_loc')+'</button><div style="height:10px"></div><button class="btn ghost" id="ll">'+t('later')+'</button>', s=>{
+      s.querySelector('#ll').onclick=closeSheet;
+      s.querySelector('#la').onclick=()=>{ closeSheet(); locate(()=>{ if(!location.hash || location.hash==='#/home') route(); }); };
+    });
+  }
+}
+/* Feuille d'invitation ouverte depuis une tuile à cadenas (P3) :
+   se connecter, créer un compte, ou découvrir la démonstration. */
+function lockSheet(){
+  sheet('<div style="text-align:center"><span class="lockic">'+I('lock','lg')+'</span><h3>'+t('locked_title')+'</h3><p>'+t('locked_text')+'</p></div>'+
+    '<button class="btn blue" id="lsin">'+t('sign_in')+'</button><div style="height:10px"></div>'+
+    '<button class="btn" id="lsup">'+t('sign_up')+'</button><div style="height:10px"></div>'+
+    '<button class="btn ghost" id="lsdemo">'+t('demo_discover')+'</button>', s=>{
+    s.querySelector('#lsin').onclick=()=>{ closeSheet(); go('#/account'); };
+    s.querySelector('#lsup').onclick=()=>{ closeSheet(); accountMode='up'; go('#/account'); };
+    s.querySelector('#lsdemo').onclick=()=>{ closeSheet(); enterDemo(); };
+  });
+}
+/* Écran verrouillé des espaces personnels en invité réel (routes
+   directes comprises) : jamais les données fictives de la démo —
+   une invitation propre à se connecter, créer un compte ou découvrir
+   la démonstration. Les gardes requireLogin restent en second rideau
+   sur les actions engageantes. */
+function vLocked(titleKey, navKey){
+  screen(topbar(t(titleKey),'')+'<div class="scroll"><div class="card empty" style="margin-top:10px;text-align:center"><span class="lockic">'+I('lock','lg')+'</span><b style="display:block;font-size:16px;color:var(--ink);margin-bottom:6px">'+t('locked_title')+'</b><span>'+t('locked_text')+'</span>'+
+    '<div style="margin-top:16px;display:grid;gap:10px"><button class="btn blue" data-go="#/account">'+t('sign_in')+'</button><button class="btn" id="lkup">'+t('sign_up')+'</button><button class="btn ghost" id="lkdemo">'+t('demo_discover')+'</button></div></div></div>', navKey||'home');
+  document.getElementById('lkup').onclick=()=>{ accountMode='up'; go('#/account'); };
+  document.getElementById('lkdemo').onclick=()=>enterDemo();
 }
 
 /* ---------- SOS / emergencies ---------- */
@@ -400,8 +516,10 @@ function vSos(){
       '<div class="sec">'+t('duty_pharmacies')+'</div>'+
       D.PHARMACIES.filter(x=>x.garde).map(x=>'<div class="hosp"><div class="top"><span class="row" style="width:auto;flex:1"><span class="ic" style="width:40px;height:40px">'+I('pill','sm')+'</span><span class="tx"><b>'+esc(x.name)+'</b><small>'+esc(x.area)+' · '+ISO(x.hours)+'</small></span></span>'+badge('green',t('on_duty'))+'</div>'+
         '<div class="acts"><a class="a-map" href="#/pharmacy">'+I('pill','sm')+t('see_stock')+'</a><a class="a-map" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.name+' '+x.area+' Burkina Faso')+'" target="_blank" rel="noopener" aria-label="map">'+I('map','sm')+'</a></div></div>').join('')+
-      '<div class="vital"><div class="h">'+t('vital_info')+'</div>'+
-      '<div class="kv"><span>'+t('patient')+'</span><b>'+esc(fullName(p))+' ('+ageOf(p)+')</b></div><div class="kv"><span>'+t('blood_group')+'</span><b>'+p.blood+'</b></div><div class="kv"><span>'+t('allergies')+'</span><b>'+(p.allergy?tx(p.allergy):t('none_known'))+'</b></div><div class="kv"><span>'+contact[0]+'</span><b>'+esc(contact[1])+'</b></div><div class="kv" style="padding-bottom:12px"><span>'+t('health_no')+'</span><b>'+ISO(p.num)+'</b></div></div>'+
+      (guestReal()
+        ? '<div class="card" style="text-align:center"><span class="lockic">'+I('lock','lg')+'</span><b style="display:block;font-size:15.5px;margin-bottom:6px">'+t('vital_info')+'</b><span style="font-size:13.5px;color:var(--mute)">'+t('locked_text')+'</span><div style="margin-top:12px"><button class="btn blue" data-go="#/account">'+t('sign_in')+'</button></div></div>'
+        : '<div class="vital"><div class="h">'+t('vital_info')+'</div>'+
+      '<div class="kv"><span>'+t('patient')+'</span><b>'+esc(fullName(p))+' ('+ageOf(p)+')</b></div><div class="kv"><span>'+t('blood_group')+'</span><b>'+p.blood+'</b></div><div class="kv"><span>'+t('allergies')+'</span><b>'+(p.allergy?tx(p.allergy):t('none_known'))+'</b></div><div class="kv"><span>'+contact[0]+'</span><b>'+esc(contact[1])+'</b></div><div class="kv" style="padding-bottom:12px"><span>'+t('health_no')+'</span><b>'+ISO(p.num)+'</b></div></div>')+
       '<p class="demo">'+t('sos_source')+'</p></div>','home');
     const en=document.getElementById('enable'); if(en) en.onclick=()=>locate(draw);
     const rl=document.getElementById('relocate'); if(rl) rl.onclick=()=>locate(draw);
@@ -608,7 +726,10 @@ function bStep5(){
      le montant qui sera débité, et le reçu reste cohérent. */
   const txFee=Math.round(B.fee*0.0125), grandTotal=B.fee+txFee;
   screen(topbar(t('appt_summary'),'')+'<div class="scroll"><div class="card sum"><div class="h">'+t('consult_details')+'</div>'+
-    '<div class="kv"><span>'+t('patient')+'</span><b>'+esc(fullName(p))+'</b></div><div class="kv"><span>'+t('health_no')+'</span><b>'+ISO(p.num)+'</b></div>'+
+    /* Invité réel : aucune identité fictive présentée comme celle du
+       patient — la connexion (requireLogin, boutons ci-dessous)
+       rattachera la réservation au vrai compte. */
+    '<div class="kv"><span>'+t('patient')+'</span><b>'+(guestReal()?t('guest_patient'):esc(fullName(p)))+'</b></div>'+(guestReal()?'':'<div class="kv"><span>'+t('health_no')+'</span><b>'+ISO(p.num)+'</b></div>')+
     '<div class="kv"><span>'+t('doctor')+'</span><b>'+esc(B.docName)+'</b></div><div class="kv"><span>'+t('specialty')+'</span><b>'+t('spec_'+B.spec)+'</b></div><div class="kv"><span>'+t('facility')+'</span><b>'+esc(B.facName)+'</b></div><div class="kv"><span>'+t('date_time')+'</span><b>'+fmtDT(B.when)+'</b></div></div>'+
     '<div class="card" style="margin-top:12px"><div class="kv"><span>'+t('consult_fee')+'</span><b>'+money(B.fee)+'</b></div><div class="kv"><span>'+t('tx_fee')+'</span><b>'+money(txFee)+'</b></div><div class="kv total"><span style="color:var(--ink);font-weight:700">'+t('total')+'</span><b>'+money(grandTotal)+'</b></div></div>'+
     '<div class="alert green">'+I('shield','sm')+'<span>'+t('arch_note')+'</span></div>'+
@@ -1205,10 +1326,10 @@ function vAccount(){
     if(!p) AFK.loadPatient().then(q=>{ if(q) route(); }).catch(()=>{});
     return;
   }
-  let mode = 'in';
+  let mode = accountMode || 'in'; accountMode = null;
   const draw = ()=>{
     screen(topbar(t('account'),'')+'<div class="scroll">'+
-      ((pendingLogin && pendingLogin.msg) ? '<div class="alert blue">'+I('info','sm')+'<span>'+t(pendingLogin.msg)+'</span></div>' : '<div class="alert blue">'+I('info','sm')+'<span>'+t('demo_mode_note')+'</span></div>')+
+      ((pendingLogin && pendingLogin.msg) ? '<div class="alert blue">'+I('info','sm')+'<span>'+t(pendingLogin.msg)+'</span></div>' : '<div class="alert blue">'+I('info','sm')+'<span>'+t(inDemo()?'demo_mode_note':'guest_note')+'</span></div>')+
       '<div class="chips" style="margin:12px 0"><button class="chip '+(mode==='in'?'on':'')+'" data-m="in">'+t('sign_in')+'</button><button class="chip '+(mode==='up'?'on':'')+'" data-m="up">'+t('sign_up')+'</button></div>'+
       (mode==='up' ? '<div class="f"><label>'+t('full_name')+'</label><input id="an" autocomplete="name" placeholder="'+t('ph_full_name')+'"></div>' : '')+
       '<div class="f"><label>'+t('email')+'</label><input id="ae" type="email" autocomplete="email" placeholder="'+t('ph_email')+'"></div>'+
@@ -1220,10 +1341,10 @@ function vAccount(){
       '<div id="aerr"></div>'+
       '<div style="margin-top:14px"><button class="btn blue" id="ago">'+(mode==='up' ? t('sign_up') : t('sign_in'))+'</button></div>'+
       (mode==='in' ? '<div style="margin-top:10px;text-align:center"><button class="lnk" id="afp">'+t('forgot_password')+'</button></div>' : '')+
-      '<div style="margin-top:10px"><button class="btn ghost" id="ademo">'+t('demo_continue')+'</button></div>'+
+      '<div style="margin-top:10px"><button class="btn ghost" id="ademo">'+t(inDemo()?'demo_exit':'demo_discover')+'</button></div>'+
       '<p class="demo" style="margin-top:12px">'+t('account_note')+'</p></div>','profile');
     bindPwEyes();
-    document.getElementById('ademo').onclick = ()=>{ pendingLogin = null; S.acctSeen = 1; save(); go('#/home'); };
+    document.getElementById('ademo').onclick = ()=>{ pendingLogin = null; if(inDemo()) exitDemo(); else enterDemo(); };
     $app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ mode=b.dataset.m; draw(); });
     document.getElementById('ago').onclick = ()=>{
       const email = document.getElementById('ae').value.trim(), pw = document.getElementById('ap').value;
@@ -1242,7 +1363,7 @@ function vAccount(){
       if(mode==='up' && !document.getElementById('acgu').checked){ err(t('cgu_required')); return; }
       const btn = document.getElementById('ago'); btn.disabled = true;
       const act = mode==='up' ? AFK.signUp(email, pw, name) : AFK.signIn(email, pw);
-      act.then(()=>{ purgeDemoLocal(); S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume, mode==='up'); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
+      act.then(()=>{ S.demoMode = false; purgeDemoLocal(); S.acctSeen = 1; save(); const resume = pendingLogin ? pendingLogin.next : null; pendingLogin = null; vWelcome(resume, mode==='up'); }).catch(e=>{ btn.disabled = false; err(authErr(e)); });
     };
     const afp=document.getElementById('afp');
     if(afp) afp.onclick = ()=>{
@@ -1258,12 +1379,24 @@ function vAccount(){
 function vProfile(){
   const me=prof('me');
   const menu=[['receipt','my_payments','#/payments'],['card','tile_card','#/card'],['shield','ins_title','#/insurance'],['calendar','tile_appts','#/appts'],['bag','my_orders','#/orders'],['file','tile_record','#/record'],['family','my_family','#/family'],['bell','notifications','#/notifs'],['globe','language','#/language'],['phone','em_contacts','#/record/contacts'],['info','about','#/about']];
-  screen(topbar(t('profile'),'',{noBack:true})+'<div class="scroll"><div class="prof">'+avatar(me,62)+'<span><b>'+esc(fullName(me))+'</b><small>'+ISO(me.num)+' · '+me.city+'</small></span></div>'+
-    '<div style="margin:14px 0">'+healthCard(me)+'</div><div class="menu">'+accountRow()+(window.AFK && AFK.connected() ? '<button class="row" id="lgo"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('sign_out')+'</b><small>'+esc(AFK.session().user.email)+'</small></span></button>' : '')+menu.map(([ic,k,h])=>'<button class="row" data-go="'+h+'" data-mine="1"><span class="ic">'+I(ic,'sm')+'</span><span class="tx"><b>'+t(k)+'</b>'+(k==='language'?'<small>'+t('lang_note')+'</small>':'')+'</span>'+I('chev','sm chev')+'</button>').join('')+
+  /* Invité réel : pas d'identité ni de carte fictives en en-tête —
+     une carte d'invitation verrouillée ; le menu reste (chaque espace
+     personnel s'ouvre sur son écran verrouillé). */
+  const gr = guestReal();
+  const head = gr
+    ? '<div class="card empty" style="text-align:center;margin-bottom:14px"><span class="lockic">'+I('lock','lg')+'</span><b style="display:block;font-size:16px;color:var(--ink);margin-bottom:6px">'+t('locked_title')+'</b><span>'+t('locked_text')+'</span></div>'
+    : '<div class="prof">'+avatar(me,62)+'<span><b>'+esc(fullName(me))+'</b><small>'+ISO(me.num)+' · '+me.city+'</small></span></div>'+'<div style="margin:14px 0">'+healthCard(me)+'</div>';
+  screen(topbar(t('profile'),'',{noBack:true})+'<div class="scroll">'+head+
+    '<div class="menu">'+accountRow()+(window.AFK && AFK.connected() ? '<button class="row" id="lgo"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('sign_out')+'</b><small>'+esc(AFK.session().user.email)+'</small></span></button>' : '')+
+    (gr ? '<button class="row" id="pdsc"><span class="ic">'+I('eye','sm')+'</span><span class="tx"><b>'+t('demo_discover')+'</b><small>'+t('demo_discover_s')+'</small></span>'+I('chev','sm chev')+'</button>' : '')+
+    (inDemo() ? '<button class="row" id="pdx"><span class="ic">'+I('logout','sm')+'</span><span class="tx"><b>'+t('demo_exit')+'</b></span>'+I('chev','sm chev')+'</button>' : '')+
+    menu.map(([ic,k,h])=>'<button class="row" data-go="'+h+'" data-mine="1"><span class="ic">'+I(ic,'sm')+'</span><span class="tx"><b>'+t(k)+'</b>'+(k==='language'?'<small>'+t('lang_note')+'</small>':'')+'</span>'+I('chev','sm chev')+'</button>').join('')+
     '<button class="row" id="currow"><span class="ic">'+I('globe','sm')+'</span><span class="tx"><b>'+t('currency')+'</b><small>'+(S.cur==='EUR'?'Euro (€)':S.cur==='USD'?'Dollar ($)':'FCFA')+'</small></span>'+I('chev','sm chev')+'</button>'+
-    '<button class="row" id="rs"><span class="ic">'+I('refresh','sm')+'</span><span class="tx"><b>'+t('reset_demo')+'</b><small>'+t('reset_demo_s')+'</small></span></button></div><p class="demo">AfrikSol Santé · v2.0 · '+t('demo_note')+'</p></div>','profile');
+    '<button class="row" id="rs"><span class="ic">'+I('refresh','sm')+'</span><span class="tx"><b>'+t('reset_demo')+'</b><small>'+t('reset_demo_s')+'</small></span></button></div><p class="demo">AfrikSol Santé · v2.0'+(gr?'':' · '+t('demo_note'))+'</p></div>','profile');
   $app.querySelectorAll('[data-mine]').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.go!=='#/family'){ S.who='me'; save(); } }, true));
   const lgo=document.getElementById('lgo'); if(lgo) lgo.onclick=()=>{ purgeAccountData(); AFK.signOut(); toast(t('signed_out')); route(); };
+  const pdsc=document.getElementById('pdsc'); if(pdsc) pdsc.onclick=()=>enterDemo();
+  const pdx=document.getElementById('pdx'); if(pdx) pdx.onclick=()=>exitDemo();
   /* Devise d'affichage (P22) : FCFA par défaut ; EUR/USD ajoutent un
      équivalent indicatif « ≈ » aux montants, le paiement reste en FCFA. */
   const crow=document.getElementById('currow'); if(crow) crow.onclick=()=>sheet('<h3>'+t('currency')+'</h3><p>'+t('currency_note')+'</p><div class="chips">'+[['XOF','FCFA'],['EUR','Euro (€)'],['USD','Dollar ($)']].map(([k,n])=>'<button class="chip '+(S.cur===k?'on':'')+'" data-cur="'+k+'">'+n+'</button>').join('')+'</div>', s=>{
@@ -1277,7 +1410,7 @@ function vNotifs(){
   list.forEach(n=>n.read=true); save();
 }
 function vAbout(){
-  screen(topbar(t('about'),'')+'<div class="scroll"><div class="lang-logo" style="padding:20px 0"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div><div class="card" style="font-size:14px;line-height:1.6;color:var(--ink-2)">'+t('about_text')+'</div><div class="card" style="margin-top:12px;font-size:14px;line-height:1.6;color:var(--ink-2)"><b style="color:var(--ink)">'+t('news_title')+'</b><p style="margin:6px 0">'+t('news_intro')+'</p><ul style="margin:0;padding-inline-start:18px;display:grid;gap:6px">'+[1,2,3,4,5,6,7].map(i=>'<li>'+t('news_'+i)+'</li>').join('')+'</ul></div><div class="alert orange" style="margin-top:12px">'+I('info','sm')+'<span>'+t('demo_long')+'</span></div></div>','profile');
+  screen(topbar(t('about'),'')+'<div class="scroll"><div class="lang-logo" style="padding:20px 0"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div><div class="card" style="font-size:14px;line-height:1.6;color:var(--ink-2)">'+t('about_text')+'</div><div class="card" style="margin-top:12px;font-size:14px;line-height:1.6;color:var(--ink-2)"><b style="color:var(--ink)">'+t('news_title')+'</b><p style="margin:6px 0">'+t('news_intro')+'</p><ul style="margin:0;padding-inline-start:18px;display:grid;gap:6px">'+[1,2,3,4,5,6,7].map(i=>'<li>'+t('news_'+i)+'</li>').join('')+'</ul></div><div class="alert orange" style="margin-top:12px">'+I('info','sm')+'<span>'+t(guestReal()?'guest_note':'demo_long')+'</span></div></div>','profile');
 }
 function vSearch(q){
   q=decodeURIComponent(q||''); const s=q.toLowerCase();
@@ -1361,6 +1494,10 @@ function vReset(){
    connexion réussie le flux interrompu reprend où il s'était arrêté
    (le brouillon de réservation B est conservé en mémoire). */
 let pendingLogin = null;
+/* Mode d'ouverture demandé pour l'écran compte (« in » ou « up ») :
+   posé par les invitations « Créer un compte » (accueil invité réel,
+   écrans verrouillés, profil), consommé une fois par vAccount. */
+let accountMode = null;
 function requireLogin(next, msgKey){
   if(window.AFK && AFK.connected()) return true;
   pendingLogin = { next: next || '#/home', msg: msgKey || 'login_required_text', armed: true };
@@ -1385,7 +1522,24 @@ function route(){
   if(!S.lang && location.hash!=='#/lang'){ return vSplash(); }
   seed();
   purgeDemoLocal();
+  /* Hors mode démo, seed() n'amorce plus rien : garantir des tableaux
+     (plusieurs écrans lisent S.appts/S.notifs sans garde de nullité). */
+  if(!Array.isArray(S.appts)) S.appts = [];
+  if(!Array.isArray(S.notifs)) S.notifs = [];
+  /* Une session active prime toujours sur le mode démonstration :
+     la connexion sort du mode démo (demoMode effacé). */
+  if(isConnected() && S.demoMode){ S.demoMode = false; save(); }
+  /* Invité réel : aucun élément de démonstration ne subsiste dans
+     l'état local (états hérités des versions précédentes, où l'invité
+     ÉTAIT la démo). */
+  if(guestReal()) stripDemoLocal();
   const h=(location.hash||'#/home').replace(/^#\/?/,''); const [p,...a]=h.split('/');
+  /* Espaces personnels en invité réel : écran verrouillé, jamais les
+     données fictives de la démonstration (routes directes comprises). */
+  if(guestReal()){
+    const LOCKED = { record:['tile_record','record'], appts:['tile_appts','home'], pharmacy:['tile_pharmacy','home'], cart:['my_cart','home'], orders:['my_orders','profile'], order:['my_orders','profile'], ordered:['my_orders','profile'], payments:['my_payments','profile'], payment:['my_payments','profile'], family:['my_family','family'], card:['tile_card','profile'], insurance:['ins_title','profile'], notifs:['notifications','home'] };
+    if(LOCKED[p]) return vLocked(LOCKED[p][0], LOCKED[p][1]);
+  }
   /* Action en attente de connexion : conservée tant qu'on est sur
      l'écran compte (ou qu'on vient d'y être envoyé par requireLogin),
      abandonnée si l'utilisateur repart naviguer ailleurs. */
