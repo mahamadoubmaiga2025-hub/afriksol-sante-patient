@@ -354,9 +354,55 @@
     var cachedP = AFK.patient();
     if (AFK.connected() && cachedP) AFK.applyRealProfile(cachedP);
   })();
+  /* Profils enfants de la démonstration embarquée (data.js) : ce sont
+     des personnages fictifs. En mode connecté, ils ne doivent JAMAIS
+     être enregistrés dans la base partagée comme s'ils étaient les
+     enfants réels du patient (M3). */
+  var fixtureChildIds = {};
+  (function () {
+    var D = window.DATA;
+    if (!D || !D.PROFILES) return;
+    D.PROFILES.forEach(function (p) { if (p.child) fixtureChildIds[p.id] = true; });
+  })();
+  /* Identités de famille RÉELLES (M3) : pour chaque membre rattaché au
+     compte (familyMap), l'identité affichée vient de SON dossier
+     backend (nom, numéro de carte, naissance, sexe, groupe sanguin) —
+     jamais du personnage de démonstration qui partage la même clé
+     locale. Les champs que le backend ne connaît pas sont vidés plutôt
+     que laissés aux valeurs fictives (allergie, contact, photo, dates
+     de carte). Appelée au démarrage (session restaurée), à chaque
+     relecture et après chaque rattachement d'un membre. */
+  AFK.applyFamilyIdentities = function () {
+    var D = window.DATA;
+    if (!D || !D.PROFILES || !AFK.connected()) return;
+    var fam = AFK.familyMap();
+    D.PROFILES.forEach(function (p) {
+      if (p.id === 'me') return;
+      var m = fam[p.id];
+      if (!m || !m.id) return;
+      var fn = m.first_name || '', ln = m.last_name || '';
+      if (!fn && !ln && m.full_name) {
+        var parts = String(m.full_name).trim().split(/\s+/).filter(Boolean);
+        fn = parts[0] || ''; ln = parts.slice(1).join(' ');
+      }
+      if (fn || ln) { p.first = fn; p.last = ln; }
+      if (m.health_id) p.num = m.health_id;
+      if (m.birth_date) p.born = String(m.birth_date).slice(0, 10);
+      if (m.sex) p.sex = m.sex;
+      p.blood = m.blood_group || '';
+      p.photo = null;
+      p.allergy = null;
+      p.contact = null;
+      p.issued = ''; p.expires = '';
+      p.real = true;
+    });
+  };
+  (function () { if (AFK.connected()) AFK.applyFamilyIdentities(); })();
   /* Membre de famille : créé dans la base à la première synchronisation
-     le concernant, relié au titulaire (patient_family_members). */
+     le concernant, relié au titulaire (patient_family_members).
+     JAMAIS pour un profil de démonstration (garde M3 ci-dessus). */
   AFK.ensureFamilyMember = function (profile) {
+    if (profile && fixtureChildIds[profile.id]) return Promise.resolve(null);
     var fam = AFK.familyMap();
     if (fam[profile.id]) return Promise.resolve(fam[profile.id]);
     return rpc('register_family_member', {
@@ -366,7 +412,7 @@
       p_sex: profile.sex || null
     }).then(function (m) {
       m = first(m);
-      if (m) { fam[profile.id] = m; lsSet(FKEY, fam); }
+      if (m) { fam[profile.id] = m; lsSet(FKEY, fam); AFK.applyFamilyIdentities(); }
       return m;
     });
   };
@@ -406,6 +452,14 @@
     try { window.dispatchEvent(new CustomEvent('afk-synced', { detail: { kind: kind, ref: ref || null } })); } catch (e) {}
   }
 
+  /* Commande composée uniquement de produits locaux (M4) : en mode
+     connecté, elle ne peut pas partir « en silence » — app.js est
+     prévenu (événement « afk-local-only ») pour la marquer et afficher
+     un message clair sur l'écran de suivi. */
+  function orderLocalOnly(o) {
+    try { window.dispatchEvent(new CustomEvent('afk-local-only', { detail: { ref: o && o.id } })); } catch (e) {}
+  }
+
   /* Commande du panier : une commande backend par pharmacie concernée
      (les articles purement locaux, sans orgId, restent locaux).
      Le bénéficiaire est le profil de la commande (moi ou un membre). */
@@ -429,7 +483,13 @@
       (groups[m.orgId] = groups[m.orgId] || []).push({ med: m, qty: o.items[mid] });
     });
     var orgIds = Object.keys(groups);
-    if (!orgIds.length) return Promise.resolve(null);
+    if (!orgIds.length) {
+      /* Aucun article rattaché au backend : si la commande contient
+         des articles, elle est « locale uniquement » (M4) — marquée et
+         signalée, jamais abandonnée en silence. */
+      if (Object.keys(o.items || {}).length) { o.localOnly = true; orderLocalOnly(o); }
+      return Promise.resolve(null);
+    }
     var s = AFK.session(), feeGiven = false, receipts = [];
     /* Idempotence des réessais : o.sbDone mémorise, par pharmacie, la
        commande déjà créée en base (et si son paiement a abouti). Un
@@ -636,6 +696,18 @@
     });
   };
 
+  /* ---------------- État de la relecture (M1) ----------------
+     Distingue « dossier vide » de « dossier non chargé » : histOk /
+     recOk valent null tant qu'aucune relecture n'a abouti ni échoué.
+     AFK.reloadFailed() ne signale que des échecs avérés ; l'événement
+     « afk-reload » prévient app.js, qui re-rend l'écran courant
+     (accueil, dossier) pour afficher ou retirer le message honnête. */
+  var histOk = null, recOk = null;
+  function reloadEvent() {
+    try { window.dispatchEvent(new CustomEvent('afk-reload', { detail: { failed: AFK.reloadFailed() } })); } catch (e) {}
+  }
+  AFK.reloadFailed = function () { return AFK.connected() && (histOk === false || recOk === false); };
+
   /* ---------------- Historique relu depuis la base partagée ----------------
      Commandes, rendez-vous, assurance et notifications du compte (moi +
      membres de famille connus) convertis dans les formats locaux de l'app
@@ -645,6 +717,7 @@
     return AFK.loadPatient().then(function (me) {
       if (!me) return null;
       var fam = AFK.familyMap();
+      AFK.applyFamilyIdentities();
       var localByPatient = {};
       localByPatient[me.id] = 'me';
       Object.keys(fam).forEach(function (lid) { if (fam[lid] && fam[lid].id) localByPatient[fam[lid].id] = lid; });
@@ -724,11 +797,14 @@
         });
         if (window.AFK_MERGE) window.AFK_MERGE({ orders: mOrders, appts: mAppts, insByProfile: insByProfile, notifs: mNotifs });
         if (window.console) console.info('[AfrikSol] Historique relu depuis la base partagée :', mOrders.length, 'commande(s),', mAppts.length, 'rendez-vous,', mNotifs.length, 'notification(s)');
-        AFK.pullRecords(localByPatient);
-        return { orders: mOrders.length, appts: mAppts.length };
+        histOk = true; reloadEvent();
+        return AFK.pullRecords(localByPatient).then(function () {
+          return { orders: mOrders.length, appts: mAppts.length };
+        });
       });
     }).catch(function (e) {
       if (window.console) console.warn('[AfrikSol] Historique non chargé :', e.message);
+      histOk = false; reloadEvent();
       return null;
     });
   };
@@ -748,17 +824,23 @@
     var ids = Object.keys(localByPatient);
     if (!ids.length) return Promise.resolve(null);
     var inList = ids.join(',');
+    /* M2 — colonnes EXPLICITES sur toutes les lectures du dossier :
+       seuls les champs réellement consommés par l'app sont demandés.
+       La colonne historique « notes » des consultations (mélange de
+       notes privées du médecin et de compte rendu) n'est JAMAIS
+       téléchargée sur l'appareil du patient — le compte rendu montré
+       est la conduite à tenir (migration 037). */
     return Promise.all([
-      rest('/consultations?patient_id=in.(' + inList + ')&select=*&order=created_at.desc&limit=50'),
-      rest('/vaccinations?patient_id=in.(' + inList + ')&select=*&order=administered_at.desc&limit=50'),
-      rest('/allergies?patient_id=in.(' + inList + ')&select=*&order=recorded_at.desc&limit=50'),
-      rest('/chronic_conditions?patient_id=in.(' + inList + ')&select=*&order=recorded_at.desc&limit=50'),
-      rest('/vital_signs?patient_id=in.(' + inList + ')&select=*&order=measured_at.desc&limit=50')
+      rest('/consultations?patient_id=in.(' + inList + ')&select=id,patient_id,org_id,motif,conduite_a_tenir,created_at&order=created_at.desc&limit=50'),
+      rest('/vaccinations?patient_id=in.(' + inList + ')&select=id,patient_id,org_id,vaccine_name,dose_label,administered_at&order=administered_at.desc&limit=50'),
+      rest('/allergies?patient_id=in.(' + inList + ')&select=id,patient_id,label,severity,recorded_at&order=recorded_at.desc&limit=50'),
+      rest('/chronic_conditions?patient_id=in.(' + inList + ')&select=id,patient_id,label,diagnosed_at&order=recorded_at.desc&limit=50'),
+      rest('/vital_signs?patient_id=in.(' + inList + ')&select=id,patient_id,org_id,systolic,diastolic,pulse,temperature_c,weight_kg,measured_at&order=measured_at.desc&limit=50')
     ]).then(function (res) {
       var cons = res[0] || [];
       var consIds = cons.map(function (c) { return c.id; });
       var rxPromise = consIds.length
-        ? rest('/prescriptions?consultation_id=in.(' + consIds.join(',') + ')&select=*,prescription_items(*)')
+        ? rest('/prescriptions?consultation_id=in.(' + consIds.join(',') + ')&select=id,consultation_id,created_at,prescription_items(id,drug_name,dosage,frequency,duration)')
         : Promise.resolve([]);
       return rxPromise.then(function (rxs) {
         var consById = {};
@@ -862,10 +944,12 @@
           });
         });
         if (window.console) console.info('[AfrikSol] Dossier médical relu depuis la base partagée');
+        recOk = true; reloadEvent();
         return true;
       });
     }).catch(function (e) {
       if (window.console) console.warn('[AfrikSol] Dossier médical non chargé :', e.message);
+      recOk = false; reloadEvent();
       return null;
     });
   };
@@ -873,6 +957,21 @@
   /* ---------------- Catalogue depuis le backend ---------------- */
   var D = window.DATA;
   if (!D || !window.fetch) return;
+
+  /* M1 — relecture du dossier, de l'historique et des rendez-vous :
+     dès qu'une session connectée existe, elle part IMMÉDIATEMENT,
+     indépendamment du catalogue. La disponibilité du dossier médical
+     ne dépend plus du stock des pharmacies (sorties précoces de la
+     chaîne catalogue : stock vide, en échec, ou aucune pharmacie
+     appariée). La fin de la chaîne catalogue la relance une seconde
+     fois, quand l'annuaire a fourni les noms d'établissements
+     (libellés plus justes) ; les fusions sont idempotentes
+     (déduplication sur les identifiants backend). Au retour du
+     réseau, une relecture en échec est retentée. */
+  if (AFK.connected()) AFK.pullHistory();
+  window.addEventListener('online', function () {
+    if (AFK.connected() && AFK.reloadFailed()) AFK.pullHistory();
+  });
 
   function pub(path, opts) {
     var ctrl = ('AbortController' in window) ? new AbortController() : null;

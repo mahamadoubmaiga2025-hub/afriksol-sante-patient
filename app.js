@@ -100,6 +100,19 @@ function visProfiles(){
   if(!S.demoMode) return D.PROFILES.filter(p=>p.id==='me');
   return D.PROFILES;
 }
+/* Alerte de relecture (M1) : quand la relecture du dossier/de
+   l'historique a ÉCHOUÉ (réseau), un message discret et honnête le dit
+   — un dossier « non chargé » ne doit jamais passer pour un dossier
+   vide. Rien n'est affiché si la relecture a réussi ou n'a pas encore
+   abouti (backend.js : AFK.reloadFailed()). */
+function reloadAlert(){
+  if(!(window.AFK && AFK.reloadFailed && AFK.reloadFailed())) return '';
+  return '<div class="alert orange">'+I('alert','sm')+'<span>'+t('reload_failed')+'</span><button class="lnk" id="rlretry" style="margin-inline-start:8px">'+t('retry')+'</button></div>';
+}
+function bindReloadRetry(){
+  const b=document.getElementById('rlretry');
+  if(b) b.onclick=()=>{ if(window.AFK) AFK.pullHistory().then(()=>route()); };
+}
 function fullName(p){ return p.first+' '+p.last; }
 function ageOf(p){ const b=new Date(p.born), n=new Date(); let a=n.getFullYear()-b.getFullYear(); if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate())) a--; return a; }
 function initials(p){ return (((p.first||'')[0]||'')+((p.last||'')[0]||'')).toUpperCase(); }
@@ -462,7 +475,7 @@ function vHome(){
   const tiles=[['record','file','#/record'],['pharmacy','pill','#/pharmacy'],['appts','calendar','#/appts'],['card','card','#/card'],['family','family','#/family']];
   const kids=visProfiles().filter(p=>p.child);
   const near=hospByDistance()[0];
-  screen(brandbar()+'<div class="scroll">'+actingBanner()+
+  screen(brandbar()+'<div class="scroll">'+actingBanner()+reloadAlert()+
     '<div class="hello"><small>'+t(greetKey())+'</small><h2>'+esc(fullName(me))+'</h2><p>'+t('how_help')+'</p></div>'+
     '<div class="sos" role="button" data-go="#/sos"><span class="ic">'+I('siren','lg')+'</span><span class="sx"><b>'+t('emergencies')+'</b><small>'+t('sos_sub')+'</small></span><a class="call" href="tel:15" onclick="event.stopPropagation()">'+I('phone','sm')+'15</a></div>'+
     '<div class="offline"><i></i>'+t('offline_ok')+'</div>'+
@@ -484,7 +497,7 @@ function vHome(){
   $app.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.act); go('#/family'); });
   $app.querySelectorAll('[data-pvacc]').forEach(b=>b.onclick=()=>{ setWho(b.dataset.pvacc, true); go('#/record/vacc'); });
   const xd=document.getElementById('xdemo'); if(xd) xd.onclick=()=>exitDemo();
-  bindCancel(); bindWho();
+  bindCancel(); bindWho(); bindReloadRetry();
   /* Localisation demandée une seule fois (cahier P2) : au premier
      accueil, une feuille propose « Activer » / « Plus tard » ; le choix
      est mémorisé (locAsked) et la demande ne réapparaît jamais. Le refus
@@ -619,12 +632,12 @@ function vRecord(){
   const grid = q => rubrics.filter(r=>(tab==='all' || REC_CAT[r.id]===tab) && (!q || labelOf(r).toLowerCase().includes(q))).map(r=>{ const n = r.id==='appts'? upcoming(p.id).length : r.id==='bills'? allPayments().filter(x=>x.pid===p.id).length : r.id==='monthly'||r.id==='insurance'? 0 : recItems(p.id,r.id).length;
       return '<button class="rc" data-go="'+(r.id==='insurance'?'#/insurance':'#/record/'+r.id)+'"><span class="ic">'+I(r.icon,'sm')+'</span>'+(n?'<span class="n">'+n+'</span>':'')+'<b>'+labelOf(r)+'</b></button>'; }).join('') || '<div class="card empty">'+t('nothing')+'</div>';
   const tabsHtml = ()=>TABS.map(([k,lk])=>'<button class="chip '+(tab===k?'on':'')+'" data-tab="'+k+'">'+t(lk)+'</button>').join('');
-  screen(topbar(t('tile_record'), t('record_of',{name:nm(fullName(p))})+' · '+ISO(p.num), {noBack:true})+'<div class="scroll">'+whoChips()+demoNotice('login_see_record')+'<div class="search" style="margin:0 0 12px">'+I('search','sm')+'<input id="rq" placeholder="'+t('search_record')+'"></div><div class="chips" id="rtabs" style="margin:0 0 12px">'+tabsHtml()+'</div><div class="rgrid" id="rg">'+grid('')+
+  screen(topbar(t('tile_record'), t('record_of',{name:nm(fullName(p))})+' · '+ISO(p.num), {noBack:true})+'<div class="scroll">'+whoChips()+demoNotice('login_see_record')+reloadAlert()+'<div class="search" style="margin:0 0 12px">'+I('search','sm')+'<input id="rq" placeholder="'+t('search_record')+'"></div><div class="chips" id="rtabs" style="margin:0 0 12px">'+tabsHtml()+'</div><div class="rgrid" id="rg">'+grid('')+
     '</div></div>','record');
   const bindTabs = ()=>{ $app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; document.getElementById('rtabs').innerHTML=tabsHtml(); bindTabs(); document.getElementById('rg').innerHTML=grid(document.getElementById('rq').value.trim().toLowerCase()); }); };
   bindTabs();
   document.getElementById('rq').oninput=e=>{ document.getElementById('rg').innerHTML=grid(e.target.value.trim().toLowerCase()); };
-  bindWho();
+  bindWho(); bindReloadRetry();
 }
 function vRecordItem(id){
   const r = D.RECORD.find(x=>x.id===id); if(!r) return go('#/record');
@@ -680,7 +693,12 @@ function vHospitals(){
     '<p class="demo">'+t('sos_source')+'</p></div>','home');
 }
 function vPharmacies(){
-  screen(topbar(t('pharmacies'), t('pharmacies_s'))+'<div class="scroll">'+D.PHARMACIES.map(p=>'<div class="hosp"><div class="top"><span class="tx" style="flex:1"><b>'+esc(p.name)+'</b><small>'+esc(p.area)+' · '+ISO(p.hours)+'</small></span>'+(p.garde?badge('green',t('on_duty')):badge('gray',t('day')))+'</div><div class="acts"><a class="a-map" href="#/pharmacy">'+I('pill','sm')+t('see_stock')+'</a><a class="a-map" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+' '+p.area+' Burkina Faso')+'" target="_blank" rel="noopener">'+I('map','sm')+fmtKm(p.km)+'</a></div></div>').join('')+
+  /* Connecté : seules les pharmacies partenaires du backend (appariées
+     par l'annuaire) sont listées (M4) ; démo/invité : annuaire local
+     complet, comme avant. */
+  const matched = isConnected() ? new Set(Object.values((window.AFK && AFK.slugByOrg) || {})) : null;
+  const list = matched ? D.PHARMACIES.filter(p=>matched.has(p.id)) : D.PHARMACIES;
+  screen(topbar(t('pharmacies'), t('pharmacies_s'))+'<div class="scroll">'+(list.length ? list.map(p=>'<div class="hosp"><div class="top"><span class="tx" style="flex:1"><b>'+esc(p.name)+'</b><small>'+esc(p.area)+' · '+ISO(p.hours)+'</small></span>'+(p.garde?badge('green',t('on_duty')):badge('gray',t('day')))+'</div><div class="acts"><a class="a-map" href="#/pharmacy">'+I('pill','sm')+t('see_stock')+'</a><a class="a-map" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.name+' '+p.area+' Burkina Faso')+'" target="_blank" rel="noopener">'+I('map','sm')+fmtKm(p.km)+'</a></div></div>').join('') : '<div class="card empty">'+t('pharmacy_backend_only')+'</div>')+
     '<p class="demo">'+t('garde_src')+'</p></div>','home');
 }
 
@@ -899,14 +917,27 @@ function vBooked(id){
 
 /* ---------- Pharmacy ---------- */
 function cartCount(){ return Object.values(S.cart).reduce((a,b)=>a+b,0); }
-function cartTotal(){ return Object.entries(S.cart).reduce((s,[id,q])=>s+(D.MEDICINES.find(m=>m.id===id)||{price:0}).price*q,0); }
+/* Produit commandable dans le mode courant (M4) : en mode connecté,
+   seuls les produits venus du backend (fromBackend) le sont — un
+   produit purement local n'est pas commandable et retombe sur la
+   ligne « produit indisponible » du panier. En démo/invité, tout le
+   catalogue local reste commandable, comme avant. */
+function medById(id){
+  const m=D.MEDICINES.find(x=>x.id===id);
+  if(!m) return null;
+  if(isConnected() && !m.fromBackend) return null;
+  return m;
+}
+function cartTotal(){ return Object.entries(S.cart).reduce((s,[id,q])=>s+(medById(id)||{price:0}).price*q,0); }
 function vPharmacy(){
   let q='';
   const draw=()=>{
-    const list=D.MEDICINES.filter(m=>(m.name+' '+tx(m.cls)).toLowerCase().includes(q.toLowerCase()));
+    /* Connecté : seuls les produits du backend sont présentés (M4) ;
+       démo/invité : catalogue local complet. */
+    const list=D.MEDICINES.filter(m=>(!isConnected() || m.fromBackend) && (m.name+' '+tx(m.cls)).toLowerCase().includes(q.toLowerCase()));
     const html=list.map(m=>{ const ph=D.PHARMACIES.find(p=>p.id===m.ph); const n=S.cart[m.id]||0;
       return '<div class="med"><div class="h"><span><b>'+esc(m.name)+'</b><small>'+esc(tx(m.cls))+'</small>'+(m.rx?'<span class="badge orange" style="margin-top:6px">Rx</span>':'')+'</span><span class="p">'+money(m.price)+'</span></div><div class="f2"><span class="st">'+t('in_stock_at')+' <b>'+esc(ph.name)+'</b> ('+fmtKm(ph.km)+')<br><em>+'+m.more+' '+t('other_pharma')+'</em></span>'+
-      (n?'<span class="qty"><button data-m="'+m.id+'" data-d="-1">−</button>'+n+'<button data-m="'+m.id+'" data-d="1">+</button></span>':'<button class="add" data-m="'+m.id+'" data-d="1">'+t('add')+'</button>')+'</div></div>'; }).join('')||'<div class="empty">'+t('nothing')+'</div>';
+      (n?'<span class="qty"><button data-m="'+m.id+'" data-d="-1">−</button>'+n+'<button data-m="'+m.id+'" data-d="1">+</button></span>':'<button class="add" data-m="'+m.id+'" data-d="1">'+t('add')+'</button>')+'</div></div>'; }).join('')||'<div class="empty">'+t(isConnected() && !D.MEDICINES.some(m=>m.fromBackend) ? 'pharmacy_backend_only' : 'nothing')+'</div>';
     const box=document.getElementById('ml');
     if(box){ box.innerHTML=html; bind(); bar(); return; }
     screen(topbar(t('tile_pharmacy'), t('pharma_sub'), {right:'<button class="iconbtn" data-go="#/cart">'+I('bag','sm')+'<span class="dot" id="cc" style="'+(cartCount()?'':'display:none')+'">'+cartCount()+'</span></button>'})+
@@ -924,14 +955,14 @@ function vCart(){
   const draw=()=>{
     const items=Object.entries(S.cart);
     if(!items.length){ screen(topbar(t('my_cart'),'')+'<div class="scroll"><div class="card empty" style="margin-top:10px">'+t('cart_empty')+'</div><div style="margin-top:14px"><button class="btn" data-go="#/pharmacy">'+t('see_meds')+'</button></div></div>','home'); return; }
-    const sub=cartTotal(), del=mode==='delivery'?1000:0, hasRx=items.some(([id])=>(D.MEDICINES.find(m=>m.id===id)||{}).rx);
+    const sub=cartTotal(), del=mode==='delivery'?1000:0, hasRx=items.some(([id])=>{ const m=medById(id); return !!(m&&m.rx); });
     /* Frais de transaction (1,25 %, mêmes que payFlow) affichés AVANT le
        paiement : le montant annoncé sur le bouton est le montant débité. */
     const txFee=Math.round((sub+del)*0.0125), grandTotal=sub+del+txFee;
     screen(topbar(t('my_cart'), t('cart_n',{n:cartCount()}))+'<div class="scroll">'+
       /* Article retiré du catalogue : ligne « produit indisponible » avec
          retrait du panier, au lieu d'une exception qui casse l'écran. */
-      items.map(([id,q])=>{ const m=D.MEDICINES.find(x=>x.id===id);
+      items.map(([id,q])=>{ const m=medById(id);
         if(!m) return '<div class="med"><div class="h"><span><b>'+t('item_unavailable')+'</b><small>'+t('cart_n',{n:q})+'</small></span><button class="lnk" data-rm="'+id+'">'+t('remove_item')+'</button></div></div>';
         return '<div class="med"><div class="h"><span><b>'+esc(m.name)+'</b><small>'+money(m.price)+' × '+q+'</small></span><span class="qty"><button data-m="'+id+'" data-d="-1">−</button>'+q+'<button data-m="'+id+'" data-d="1">+</button></span></div></div>'; }).join('')+
       '<div class="sec">'+t('receive')+'</div><div class="chips"><button class="chip on" data-mo="pickup">'+t('pickup')+'</button></div>'+
@@ -944,7 +975,17 @@ function vCart(){
     $app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ delete S.cart[b.dataset.rm]; save(); draw(); });
     $app.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{ mode=b.dataset.mo; draw(); });
     const check=()=>{ if(mode==='delivery' && !addr.trim()){ const a=document.getElementById('ad'); a.parentNode.classList.add('err'); toast(t('address_req')); return false; } return true; };
-    const place=(pay)=>{ const o={id:'CMD-'+String(Date.now()).slice(-6), pid:S.who, items:{...S.cart}, total:sub+del, mode, pay:pay||null, at:Date.now(), addr:mode==='delivery'?addr:'', ns:0}; S.orders.unshift(o); S.cart={}; addNotif('bag',t('n_order_t'),o.id+' · '+money(o.total)); save(); if(window.AFK) AFK.syncOrder(o).then(r=>{ if(r) save(); }); go('#/ordered/'+o.id); };
+    const place=(pay)=>{
+      /* M4 : en connecté, la commande ne contient que des produits du
+         backend ; sans aucun produit disponible, on s'arrête avec un
+         message clair au lieu d'une commande 100 % locale silencieuse. */
+      let orderItems={...S.cart};
+      if(isConnected()){
+        orderItems={};
+        Object.entries(S.cart).forEach(([id,q])=>{ if(medById(id)) orderItems[id]=q; });
+        if(!Object.keys(orderItems).length){ toast(t('pharmacy_backend_only')); return; }
+      }
+      const o={id:'CMD-'+String(Date.now()).slice(-6), pid:S.who, items:orderItems, total:sub+del, mode, pay:pay||null, at:Date.now(), addr:mode==='delivery'?addr:'', ns:0}; S.orders.unshift(o); S.cart={}; addNotif('bag',t('n_order_t'),o.id+' · '+money(o.total)); save(); if(window.AFK) AFK.syncOrder(o).then(r=>{ if(r) save(); }); go('#/ordered/'+o.id); };
     document.getElementById('pm').onclick=()=>{ if(!requireLogin('#/cart','login_required_text')) return; if(check()) payFlow(sub+del, p=>place(p)); };
   };
   draw();
@@ -1103,6 +1144,9 @@ function vTrack(id, fresh){
   const first=trkBody(o);
   screen(topbar(t('trk_title'), o.id, fresh?{noBack:true}:null)+'<div class="scroll">'+
     (fresh?'<div class="ok" style="padding-top:8px"><div class="c">'+I('check','lg')+'</div><h2>'+t('order_ok')+'</h2><p>'+(o.pay?t('trk_paid_ok',{op:o.pay.op}):(o.mode==='delivery'?t('order_ok_del'):t('order_ok_pick')))+'</p></div>':'')+
+    /* Commande locale uniquement (M4) : message clair — elle n'a pas
+       été transmise aux pharmacies partenaires. */
+    (o.localOnly && isConnected() ? '<div class="alert orange" style="margin-top:12px">'+I('alert','sm')+'<span>'+t('order_local_only')+'</span></div>' : '')+
     '<div id="trk">'+first.html+'</div>'+
     '<div style="margin-top:12px"><button class="btn ghost" data-go="#/home">'+t('back_home')+'</button></div></div>','home');
   const bind=()=>{
@@ -1144,6 +1188,9 @@ function vFamily(){
   screen(topbar(t('my_family'), t('family_sub'), {noBack:true})+'<div class="scroll">'+
     '<div class="card holder"><div class="row">'+avatar(me,48)+'<span class="tx"><b>'+esc(fullName(me))+' · '+t('you')+'</b><small>'+t('account_holder')+' · '+ISO(me.num)+'</small></span>'+(S.who!=='me'?'<button class="lnk" data-me>'+t('back_to_me')+'</button>':badge('red',t('active')))+'</div></div>'+
     '<div class="sec">'+t('nav_family')+' · '+kids.length+'</div>'+kids.map(kidCard).join('')+
+    /* Connecté sans membre réel rattaché : état vide honnête (M3) —
+       jamais les enfants fictifs de la démonstration. */
+    (isConnected() && !kids.length ? '<div class="card empty">'+t('family_none_real')+'</div>' : '')+
     '<button class="addkid" id="addk">'+I('plus')+'<span><b>'+t('add_child')+'</b><small>'+t('add_child_l2')+'</small></span></button>'+
     '<div class="sec">'+t('shared_access')+'</div><div class="card"><div class="row"><span class="av">RA</span><span class="tx"><b>'+t('co_parent')+'</b><small>'+t('co_parent_s')+'</small></span>'+badge('green',t('active'))+'</div></div>'+
     '<div class="sec">'+t('age_rules')+'</div><div class="rules"><div><b>'+t('rule1_t')+'</b><span>'+t('rule1')+'</span></div><div><b>'+t('rule2_t')+'</b><span>'+t('rule2')+'</span></div><div><b>'+t('rule3_t')+'</b><span>'+t('rule3')+'</span></div></div>'+'<p class="demo">'+t('family_shared_note')+'</p>'+
@@ -1324,6 +1371,23 @@ window.AFK_MERGE = function(h){
    local (sbId, sbDone…) — un rechargement avant le prochain save()
    les perdrait et la relecture d'historique recréerait un doublon. */
 window.addEventListener('afk-synced', ()=>{ save(); });
+/* Relecture terminée ou échouée (M1, backend.js « afk-reload ») :
+   re-rendre l'accueil ou le dossier pour afficher les données relues
+   — ou le message honnête « non chargé » si la relecture a échoué. */
+window.addEventListener('afk-reload', ()=>{
+  const h=location.hash||'';
+  if(h===''||h==='#/'||h.indexOf('#/home')===0||h.indexOf('#/record')===0) route();
+});
+/* Commande « locale uniquement » (M4, backend.js) : la marquer, la
+   persister et re-rendre l'écran de suivi si on y est déjà, pour que
+   le message clair apparaisse aussitôt. */
+window.addEventListener('afk-local-only', e=>{
+  const d=(e&&e.detail)||{};
+  const o=(S.orders||[]).find(x=>x.id===d.ref);
+  if(o){ o.localOnly=true; o.pendingSync=false; save(); }
+  const h=location.hash||'';
+  if(h.indexOf('#/order')===0) route();
+});
 /* ---------- Synchronisation différée ----------
    backend.js signale chaque échec d'écriture par l'événement
    « afk-sync-fail » : l'élément reste enregistré sur l'appareil (succès
@@ -1342,7 +1406,7 @@ function retryPendingSync(){
      un élément marqué est déjà en base ; syncAppt/syncOrder reprennent
      en interne le seul paiement manquant grâce à sbId/sbDone). */
   (S.appts||[]).filter(a=>a.pendingSync && !a.sb).forEach(a=>{ AFK.syncAppt(a).then(r=>{ if(r){ a.pendingSync=false; save(); } }); });
-  (S.orders||[]).filter(o=>o.pendingSync && !o.sb).forEach(o=>{ AFK.syncOrder(o).then(r=>{ if(r){ o.pendingSync=false; save(); } }); });
+  (S.orders||[]).filter(o=>o.pendingSync && !o.sb && !o.localOnly).forEach(o=>{ AFK.syncOrder(o).then(r=>{ if(r){ o.pendingSync=false; save(); } }); });
   /* Annulations non propagées : reprises ici jusqu'à confirmation. */
   (S.appts||[]).filter(a=>a.cancelPending && a.sbId).forEach(a=>{ AFK.cancelAppt(a); });
 }
