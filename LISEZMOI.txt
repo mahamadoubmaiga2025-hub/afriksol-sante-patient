@@ -359,3 +359,19 @@ Aucun déploiement (en attente du test de Maiga). Assets ?v=28, SW v22.
   Sauvegarde préalable : site-patient-bf-pre-v29-2026-12-04/.
   Aperçu mis à jour et redéployé (preview-v28.vercel.app) ; production
   patient.afriksolai.com inchangée (v27).
+
+=== v30 (04/12/2026) — Logo de l'écran de chargement encore réduit (retour client) ===
+- Nouveau retour client après la mise en production de la v29 : le logo
+  de l'écran de chargement (splash) semble encore grand, malgré la
+  réduction de la v28 (marque effective 108 px, nom en 27 px).
+- Changement (CSS uniquement, styles.css, splash seul) :
+  * .splash img.splash-mark : 108 px → 72 px (marque effective).
+  * .splash h2 (nom « AfrikSol Santé ») : 27 px → 22 px (marge haute
+    14 px → 12 px).
+  * .splash img (image de base) : 170 px → 113 px, en proportion.
+  * Aucun autre écran touché : en-têtes, écran de langue, reçus et
+    autres logos restent aux tailles de la v28/v29.
+- Version : assets ?v=30, cache service worker afriksolsante-bf-v24.
+  Sauvegarde préalable : site-patient-bf-pre-v30-2026-12-04/.
+  Aperçu mis à jour et redéployé (preview-v28.vercel.app) ; production
+  patient.afriksolai.com inchangée (v29), en attente du feu vert.

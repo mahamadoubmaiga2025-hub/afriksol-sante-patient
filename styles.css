@@ -40,9 +40,9 @@ svg.i.lg{width:28px;height:28px}
 
 /* splash */
 .splash{align-items:center;justify-content:center;text-align:center;padding:30px;background:radial-gradient(120% 70% at 50% 0%,#fff 0%,#fff 55%,#fdf2f1 100%)}
-.splash img{width:170px;max-width:56%;animation:pop .7s cubic-bezier(.2,.9,.3,1.2)}
+.splash img{width:113px;max-width:56%;animation:pop .7s cubic-bezier(.2,.9,.3,1.2)}
 @keyframes pop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
-.splash h2{font-size:27px;font-weight:800;letter-spacing:-.02em;margin-top:14px}
+.splash h2{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:12px}
 .splash h2 span{color:var(--red)}
 .splash p{color:var(--mute);margin-top:8px;font-size:15px;line-height:1.5;max-width:300px}
 .splash .bj{margin-top:18px;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);background:var(--soft);padding:8px 14px;border-radius:30px}
@@ -520,7 +520,10 @@ svg.i.lg{width:28px;height:28px}
 .nc-bar span{display:block;font:7.6px ui-monospace,"DejaVu Sans Mono",monospace;letter-spacing:2.6px;color:#1d2a24;margin-top:3px}
 .nc-foot{position:absolute;left:0;right:0;bottom:0;height:23px;background:#0f2a40;color:#e9edf0;display:flex;align-items:center;justify-content:space-between;padding:0 29px;font-size:6.6px;letter-spacing:.3px}
 /* anonymous brand (app name only) */
-.splash img.splash-mark{width:108px}
+/* v30 — logo de l'écran de chargement encore réduit (retour client :
+   la marque passe de 108 px à 72 px, le nom de 27 px à 22 px et
+   l'image de base de 170 px à 113 px ; splash uniquement). */
+.splash img.splash-mark{width:72px}
 .lang-logo{display:flex;align-items:center;justify-content:center;gap:10px}
 .lang-logo img{width:54px!important}
 .lang-head .lang-logo img{width:30px!important}
