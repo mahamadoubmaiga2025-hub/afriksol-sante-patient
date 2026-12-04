@@ -40,9 +40,9 @@ svg.i.lg{width:28px;height:28px}
 
 /* splash */
 .splash{align-items:center;justify-content:center;text-align:center;padding:30px;background:radial-gradient(120% 70% at 50% 0%,#fff 0%,#fff 55%,#fdf2f1 100%)}
-.splash img{width:220px;max-width:70%;animation:pop .7s cubic-bezier(.2,.9,.3,1.2)}
+.splash img{width:170px;max-width:56%;animation:pop .7s cubic-bezier(.2,.9,.3,1.2)}
 @keyframes pop{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:none}}
-.splash h2{font-size:34px;font-weight:800;letter-spacing:-.02em;margin-top:22px}
+.splash h2{font-size:27px;font-weight:800;letter-spacing:-.02em;margin-top:14px}
 .splash h2 span{color:var(--red)}
 .splash p{color:var(--mute);margin-top:8px;font-size:15px;line-height:1.5;max-width:300px}
 .splash .bj{margin-top:18px;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);background:var(--soft);padding:8px 14px;border-radius:30px}
@@ -55,7 +55,7 @@ svg.i.lg{width:28px;height:28px}
 
 /* language */
 .lang-head{text-align:center;padding:40px 10px 20px}
-.lang-head img{width:64px}
+.lang-head img{width:54px}
 .lang-head h2{font-size:23px;font-weight:800;margin-top:14px}
 .lang-head p{color:var(--mute);font-size:13.5px;margin-top:4px}
 .opt{display:flex;align-items:center;justify-content:space-between;border:1.5px solid var(--line);border-radius:14px;padding:13px 16px;margin-bottom:10px;width:100%;text-align:start;background:#fff}
@@ -520,7 +520,7 @@ svg.i.lg{width:28px;height:28px}
 .nc-bar span{display:block;font:7.6px ui-monospace,"DejaVu Sans Mono",monospace;letter-spacing:2.6px;color:#1d2a24;margin-top:3px}
 .nc-foot{position:absolute;left:0;right:0;bottom:0;height:23px;background:#0f2a40;color:#e9edf0;display:flex;align-items:center;justify-content:space-between;padding:0 29px;font-size:6.6px;letter-spacing:.3px}
 /* anonymous brand (app name only) */
-.splash img.splash-mark{width:120px}
+.splash img.splash-mark{width:108px}
 .lang-logo{display:flex;align-items:center;justify-content:center;gap:10px}
 .lang-logo img{width:54px!important}
 .lang-head .lang-logo img{width:30px!important}
@@ -580,3 +580,45 @@ svg.i.lg{width:28px;height:28px}
   #rcpt{position:absolute;left:0;top:0;width:100%;border:0}
 }
 @media print{ html,body,#app,.screen,.scroll{height:auto!important;overflow:visible!important;background:#fff!important} .nav,.topbar,.toast{display:none!important} }
+
+/* ===== v28 — logo réduit (tailles reprises du ZIP v3.19 : splash et
+   en-têtes plus petits, retour client du 03/12) : voir .splash img,
+   .splash h2, .splash img.splash-mark et .lang-head img ci-dessus.
+   Les autres tailles étaient déjà alignées (.lang-logo img 54 px,
+   .nc-logo 108 px, .nc-mark 48 px, reçu 34 px). ===== */
+
+/* ===== v28 — carrousel d'intro (mécanisme porté du ZIP v3.19) :
+   piste horizontale scroll-snap, 3 écrans, défilement automatique
+   ~4,5 s, points cliquables + bouton Suivant/Commencer. Affiché une
+   seule fois (drapeau introSeen), ensuite accueil direct. ===== */
+.onb-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px;padding:2px 18px 4px}
+.onb-track::-webkit-scrollbar{display:none}
+.onb-slide{flex:0 0 100%;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 4px 0}
+.onb-art{position:relative;width:100%;max-width:320px;aspect-ratio:1/1;margin:0 auto;display:flex;align-items:center;justify-content:center}
+.onb-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+.onb-ic{width:96px;height:96px;border-radius:28px;background:var(--soft);display:flex;align-items:center;justify-content:center}
+.onb-art.blue .onb-ic{color:var(--blue)}.onb-art.red .onb-ic{color:var(--red)}.onb-art.green .onb-ic{color:var(--green)}
+.onb-ic svg.i{width:52px;height:52px;stroke-width:1.6}
+.onb-kicker{margin-top:12px;font-size:12.5px;font-weight:800;color:var(--red);letter-spacing:.08em}
+.onb-slide h2{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-top:6px}
+.onb-slide p{color:var(--ink-2);font-size:15px;line-height:1.5;margin-top:10px;max-width:320px}
+.onb-dots{display:flex;justify-content:center;gap:6px;margin:14px 0 4px}
+.onb-dots i{width:7px;height:7px;border-radius:4px;background:#cfd3da;transition:.25s;cursor:pointer}
+.onb-dots i.on{width:22px;background:var(--red)}
+.onb-next{margin-top:12px}
+
+/* ===== v28 — pharmacie : parcours panier puis caisse en 2 écrans
+   (porté du ZIP v3.19) : indicateur d'étapes, bouton « ajouter
+   d'autres produits », lien « modifier le panier », barre panier
+   enrichie. Câblage réel inchangé (backend, frais, retrait). ===== */
+.csteps{display:flex;align-items:center;margin:4px 0 16px}
+.csteps > i{flex:1;height:2px;background:var(--line);margin:0 6px 18px}
+.csteps div{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--mute)}
+.csteps div span{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;background:#fff}
+.csteps div.cur{color:var(--red)}.csteps div.cur span{border-color:var(--red);background:var(--red-50)}
+.csteps div.done{color:var(--green)}.csteps div.done span{border-color:var(--green);background:var(--green);color:#fff}
+.addmore{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1.5px dashed #cdd2d9;border-radius:14px;padding:12px;font-weight:700;font-size:14px;color:var(--red);margin-top:12px;background:#fff}
+.lnk2{display:inline-flex;align-items:center;gap:6px;color:var(--blue);font-weight:700;font-size:13.5px;margin:10px 0 0;background:none;border:0;cursor:pointer}
+.cartbar .cl{display:flex;flex-direction:column;text-align:start}
+.cartbar .cl small{font-size:11.5px;font-weight:500;opacity:.85}
+.cartbar .cr{display:flex;align-items:center;gap:4px;background:#fff;color:var(--ink);border-radius:11px;padding:8px 10px;font-size:13.5px;white-space:nowrap}

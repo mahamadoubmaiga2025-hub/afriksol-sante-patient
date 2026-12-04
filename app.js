@@ -362,41 +362,60 @@ function vSplash(){
 }
 
 /* ---------- Présentation au premier lancement (cahier P5) ----------
-   Au tout premier lancement seulement : 3 écrans qui défilent seuls
-   (~4,5 s chacun ; points et « Passer » pour naviguer) — (1) la carte
-   de santé et le dossier numériques, (2) les rendez-vous et la
-   pharmacie, (3) les urgences sans compte. En bas : le choix de la
-   langue (les 3 mêmes options que l'écran Langue, avec la même
+   Au tout premier lancement seulement : carrousel de 3 écrans porté
+   du ZIP v3.19 (piste horizontale scroll-snap, défilement automatique
+   ~4,5 s, points cliquables, bouton Suivant/Commencer, « Passer ») —
+   (1) la carte de santé et le dossier numériques, (2) les rendez-vous
+   et la pharmacie, (3) les urgences sans compte. Les visuels sont les
+   illustrations santé génériques du ZIP (aucun contenu béninois) ;
+   les textes restent nos clés BF (intro_1..3). En bas : le choix de
+   la langue (les 3 mêmes options que l'écran Langue, avec la même
    persistance — le choix fait ici vaut choix de langue) puis
    « Se connecter », « S'inscrire », « Continuer sans compte » (→
    accueil invité réel). Le drapeau persisté introSeen fait qu'on ne
-   la revoit jamais. */
+   la revoit jamais : ensuite, l'app ouvre directement sur l'accueil. */
 function vIntro(){
   const langs = [['fr','Français'],['en','English'],['ar','العربية']];
   const phoneLang = String(navigator.language||'fr').slice(0,2).toLowerCase();
   let sel = ['fr','en','ar'].includes(S.lang) ? S.lang : (['fr','en','ar'].includes(phoneLang) ? phoneLang : 'fr');
-  const slides = [['card','intro_1_t','intro_1_s'],['calplus','intro_2_t','intro_2_s'],['siren','intro_3_t','intro_3_s']];
-  let slide = 0, timer = null;
+  const slides = [
+    {img:'assets/onb-1.jpg', icon:'card',    tone:'blue',  t:'intro_1_t', s:'intro_1_s'},
+    {img:'assets/onb-3.jpg', icon:'calplus', tone:'green', t:'intro_2_t', s:'intro_2_s'},
+    {img:'assets/onb-2.jpg', icon:'siren',   tone:'red',   t:'intro_3_t', s:'intro_3_s'}
+  ];
+  let slide = 0, timer = null, touched = 0;
   const tr = k => (window.I18N[sel] && window.I18N[sel][k]) || window.I18N.fr[k] || k;
-  const stop = ()=>{ if(timer){ clearTimeout(timer); timer = null; } };
+  const stop = ()=>{ if(timer){ clearInterval(timer); timer = null; } };
   const draw = ()=>{
     stop();
-    const sl = slides[slide];
     screen('<div class="scroll" id="introScr"><div class="lang-head"><div class="lang-logo"><img src="assets/logo-mark.png" alt=""><b>AfrikSol <span>Santé</span></b></div></div>'+
-      '<div class="card" style="text-align:center;padding:28px 20px"><span class="lockic" style="width:84px;height:84px">'+I(sl[0],'lg')+'</span><h2 style="font-size:20px;margin:4px 0 8px">'+tr(sl[1])+'</h2><p style="font-size:14.5px;color:var(--mute);line-height:1.55;margin:0">'+tr(sl[2])+'</p></div>'+
-      '<div style="display:flex;justify-content:center;gap:7px;margin:14px 0 2px">'+slides.map((_,i)=>'<button data-dt="'+i+'" aria-label="'+(i+1)+'" style="width:'+(i===slide?'22':'8')+'px;height:8px;border-radius:6px;border:0;padding:0;background:'+(i===slide?'var(--red)':'var(--line)')+'"></button>').join('')+'</div>'+
-      '<div style="text-align:center;min-height:28px">'+(slide<slides.length-1?'<button class="lnk" id="iskip">'+tr('intro_skip')+'</button>':'')+'</div>'+
-      '<div class="sec" style="margin-top:6px">'+tr('language')+'</div><div class="chips">'+langs.map(([k,n])=>'<button class="chip '+(sel===k?'on':'')+'" data-l="'+k+'">'+n+'</button>').join('')+'</div>'+
-      '<div style="margin-top:18px;display:grid;gap:10px"><button class="btn blue" id="iin">'+tr('sign_in')+'</button><button class="btn" id="iup">'+tr('sign_up')+'</button><button class="btn ghost" id="iguest">'+tr('intro_guest')+'</button></div></div>');
+      '<div class="onb-track" id="introTrk">'+slides.map((sl,n)=>'<section class="onb-slide"><div class="onb-art '+sl.tone+'"><img src="'+sl.img+'" alt="" onerror="this.remove()"><span class="onb-ic">'+I(sl.icon,'lg')+'</span></div><div class="onb-kicker">'+(n+1)+' / '+slides.length+'</div><h2>'+tr(sl.t)+'</h2><p>'+tr(sl.s)+'</p></section>').join('')+'</div>'+
+      '<div class="onb-dots" id="introDots">'+slides.map((_,n)=>'<i data-dt="'+n+'" class="'+(n===slide?'on':'')+'"></i>').join('')+'</div>'+
+      '<button class="btn onb-next" id="inx">'+tr(slide<slides.length-1?'next':'start')+'</button>'+
+      '<div style="text-align:center;min-height:28px;margin-top:8px"><button class="lnk" id="iskip" style="'+(slide<slides.length-1?'':'visibility:hidden')+'">'+tr('intro_skip')+'</button></div>'+
+      '<div id="introLang"><div class="sec" style="margin-top:6px">'+tr('language')+'</div><div class="chips">'+langs.map(([k,n])=>'<button class="chip '+(sel===k?'on':'')+'" data-l="'+k+'">'+n+'</button>').join('')+'</div>'+
+      '<div style="margin-top:18px;display:grid;gap:10px"><button class="btn blue" id="iin">'+tr('sign_in')+'</button><button class="btn" id="iup">'+tr('sign_up')+'</button><button class="btn ghost" id="iguest">'+tr('intro_guest')+'</button></div></div></div>');
     document.documentElement.dir = sel==='ar'?'rtl':'ltr'; document.documentElement.lang = sel;
+    const trk = document.getElementById('introTrk');
+    const upd = ()=>{ document.querySelectorAll('#introDots i').forEach((d,n)=>d.classList.toggle('on',n===slide));
+      const nx=document.getElementById('inx'); if(nx) nx.textContent = tr(slide<slides.length-1?'next':'start');
+      const sk=document.getElementById('iskip'); if(sk) sk.style.visibility = slide<slides.length-1?'visible':'hidden'; };
+    const goTo = n=>{ slide=Math.max(0,Math.min(slides.length-1,n)); const dir=document.documentElement.dir==='rtl'?-1:1; trk.scrollTo({left:dir*slide*trk.clientWidth, behavior:'smooth'}); upd(); };
+    if(slide) trk.scrollLeft = (document.documentElement.dir==='rtl'?-1:1)*slide*trk.clientWidth;
+    trk.addEventListener('scroll', ()=>{ const n=Math.round(Math.abs(trk.scrollLeft)/trk.clientWidth); if(n!==slide && n>=0 && n<slides.length){ slide=n; upd(); } }, {passive:true});
+    ['touchstart','pointerdown','wheel'].forEach(ev=>trk.addEventListener(ev, ()=>{ touched=Date.now(); }, {passive:true}));
+    /* défilement automatique ~4,5 s (mécanisme du ZIP) : pause après
+       un geste manuel, arrêt sur le dernier écran et dès que la piste
+       a quitté le document. */
+    timer = setInterval(()=>{ if(!document.body.contains(trk)){ stop(); return; } if(Date.now()-touched<4500 || slide>=slides.length-1) return; goTo(slide+1); }, 4500);
+    document.querySelectorAll('#introDots i').forEach(d=>d.onclick=()=>{ touched=Date.now(); goTo(+d.dataset.dt); });
+    document.getElementById('inx').onclick=()=>{ touched=Date.now(); if(slide<slides.length-1){ goTo(slide+1); return; } const el=document.getElementById('introLang'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); };
+    const sk=document.getElementById('iskip'); if(sk) sk.onclick=()=>{ touched=Date.now(); goTo(slides.length-1); };
     $app.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ sel=b.dataset.l; draw(); });
-    $app.querySelectorAll('[data-dt]').forEach(b=>b.onclick=()=>{ slide=+b.dataset.dt; draw(); });
-    const sk=document.getElementById('iskip'); if(sk) sk.onclick=()=>{ slide=slides.length-1; draw(); };
     const commit = next => { stop(); S.lang=sel; store.set('lang',sel); store.set('introSeen',1); applyDir(); seed(); next(); };
     document.getElementById('iin').onclick=()=>commit(()=>go('#/account'));
     document.getElementById('iup').onclick=()=>commit(()=>{ accountMode='up'; go('#/account'); });
     document.getElementById('iguest').onclick=()=>commit(()=>go('#/home'));
-    if(slide<slides.length-1) timer=setTimeout(()=>{ if(document.getElementById('introScr')){ slide++; draw(); } }, 4500);
   };
   draw();
 }
@@ -535,7 +554,11 @@ function vHomeGuest(){
     '</div>','home');
   document.getElementById('gup').onclick=()=>{ accountMode='up'; go('#/account'); };
   document.getElementById('gdemo').onclick=()=>enterDemo();
-  $app.querySelectorAll('[data-lock]').forEach(b=>b.onclick=()=>lockSheet());
+  /* Depuis la v29, les tuiles à cadenas naviguent directement vers
+     leur route : la garde du routeur redirige l'invité réel vers
+     l'écran compte (avec retour après connexion), sans feuille
+     interstitielle. */
+  $app.querySelectorAll('[data-lock]').forEach(b=>b.onclick=()=>go(b.dataset.lock));
   /* Localisation demandée une seule fois (cahier P2), comme sur
      l'accueil connecté/démo. */
   if(!store.get('locAsked', 0)){
@@ -547,7 +570,10 @@ function vHomeGuest(){
   }
 }
 /* Feuille d'invitation ouverte depuis une tuile à cadenas (P3) :
-   se connecter, créer un compte, ou découvrir la démonstration. */
+   se connecter, créer un compte, ou découvrir la démonstration.
+   N'est plus appelée depuis la v29 (les tuiles à cadenas et les
+   routes verrouillées redirigent directement vers l'écran compte) —
+   conservée pour référence. */
 function lockSheet(){
   sheet('<div style="text-align:center"><span class="lockic">'+I('lock','lg')+'</span><h3>'+t('locked_title')+'</h3><p>'+t('locked_text')+'</p></div>'+
     '<button class="btn blue" id="lsin">'+t('sign_in')+'</button><div style="height:10px"></div>'+
@@ -562,7 +588,10 @@ function lockSheet(){
    directes comprises) : jamais les données fictives de la démo —
    une invitation propre à se connecter, créer un compte ou découvrir
    la démonstration. Les gardes requireLogin restent en second rideau
-   sur les actions engageantes. */
+   sur les actions engageantes.
+   N'est plus appelé depuis la v29 : la garde du routeur redirige
+   directement vers l'écran compte (voir route()) — conservé pour
+   référence. */
 function vLocked(titleKey, navKey){
   screen(topbar(t(titleKey),'')+'<div class="scroll"><div class="card empty" style="margin-top:10px;text-align:center"><span class="lockic">'+I('lock','lg')+'</span><b style="display:block;font-size:16px;color:var(--ink);margin-bottom:6px">'+t('locked_title')+'</b><span>'+t('locked_text')+'</span>'+
     '<div style="margin-top:16px;display:grid;gap:10px"><button class="btn blue" data-go="#/account">'+t('sign_in')+'</button><button class="btn" id="lkup">'+t('sign_up')+'</button><button class="btn ghost" id="lkdemo">'+t('demo_discover')+'</button></div></div></div>', navKey||'home');
@@ -945,36 +974,58 @@ function vPharmacy(){
     document.getElementById('mq').oninput=e=>{ q=e.target.value; draw(); };
     bind(); bar();
   };
-  const bind=()=> $app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const id=b.dataset.m; S.cart[id]=Math.max(0,(S.cart[id]||0)+(+b.dataset.d)); if(!S.cart[id]) delete S.cart[id]; save(); draw(); });
+  const bind=()=> $app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const id=b.dataset.m; S.cart[id]=Math.max(0,(S.cart[id]||0)+(+b.dataset.d)); if(!S.cart[id]) delete S.cart[id]; save(); draw(); if(+b.dataset.d>0) toast(t('added_cart')); });
   const bar=()=>{ const n=cartCount(); const cb=document.getElementById('cb'); const cc=document.getElementById('cc'); if(cc){cc.textContent=n; cc.style.display=n?'':'none';}
-    cb.innerHTML = n? '<button class="cartbar" data-go="#/cart"><span>'+I('bag','sm')+' '+t('cart_n',{n})+'</span><span>'+money(cartTotal())+' '+I('chev','sm chev')+'</span></button>':''; };
+    cb.innerHTML = n? '<button class="cartbar" data-go="#/cart"><span class="cl"><b>'+t('cart_n',{n})+' · '+money(cartTotal())+'</b><small>'+t('keep_adding')+'</small></span><span class="cr">'+t('checkout')+I('chev','sm chev')+'</span></button>':''; };
   draw();
 }
+/* ---------- pharmacie : panier puis caisse (parcours en 2 écrans
+   porté du ZIP v3.19) ---------- */
+function chkSteps(n){ return '<div class="csteps">'+[['bag','cs_cart'],['store','cs_pickup'],['card','cs_pay']].map(([ic,k],i)=>'<div class="'+(i<n?'done':i===n?'cur':'')+'"><span>'+(i<n?I('check','sm'):I(ic,'sm'))+'</span>'+t(k)+'</div>').join('<i></i>')+'</div>'; }
+/* étape 1 : le panier (on choisit tout, on ne paie pas encore) */
 function vCart(){
-  let mode='pickup', addr=''; /* Pilote BF : livraison masquée (delivery.enabled=false) — retrait en pharmacie seul */
   const draw=()=>{
     const items=Object.entries(S.cart);
-    if(!items.length){ screen(topbar(t('my_cart'),'')+'<div class="scroll"><div class="card empty" style="margin-top:10px">'+t('cart_empty')+'</div><div style="margin-top:14px"><button class="btn" data-go="#/pharmacy">'+t('see_meds')+'</button></div></div>','home'); return; }
+    if(!items.length){ screen(topbar(t('my_cart'),'')+'<div class="scroll">'+chkSteps(0)+'<div class="card empty" style="margin-top:10px">'+t('cart_empty')+'</div><div style="margin-top:14px"><button class="btn" data-go="#/pharmacy">'+t('see_meds')+'</button></div></div>','home'); return; }
+    const sub=cartTotal();
+    screen(topbar(t('my_cart'), t('cart_n',{n:cartCount()}))+'<div class="scroll">'+chkSteps(0)+
+      /* Article retiré du catalogue : ligne « produit indisponible »
+         avec retrait du panier, au lieu d'une exception qui casse
+         l'écran (comportement d'origine de notre app, conservé). */
+      items.map(([id,q])=>{ const m=medById(id);
+        if(!m) return '<div class="med"><div class="h"><span><b>'+t('item_unavailable')+'</b><small>'+t('cart_n',{n:q})+'</small></span><button class="lnk" data-rm="'+id+'">'+t('remove_item')+'</button></div></div>';
+        return '<div class="med"><div class="h"><span><b>'+esc(m.name)+'</b><small>'+money(m.price)+' × '+q+' = <b>'+money(m.price*q)+'</b></small>'+(m.rx?'<span class="badge orange" style="margin-top:6px">Rx</span>':'')+'</span><span class="qty"><button data-m="'+id+'" data-d="-1">−</button>'+q+'<button data-m="'+id+'" data-d="1">+</button></span></div></div>'; }).join('')+
+      '<button class="addmore" data-go="#/pharmacy">'+I('plus','sm')+t('add_more')+'</button>'+
+      '<div class="card" style="margin-top:12px"><div class="kv total" style="border:0;margin:0;padding-top:4px"><span style="color:var(--ink);font-weight:700">'+t('subtotal')+'</span><b>'+money(sub)+'</b></div><div style="font-size:12px;color:var(--mute);margin-top:6px">'+t('pickup_next')+'</div></div>'+
+      '<div class="sticky"><button class="btn" data-go="#/checkout">'+t('checkout')+' · '+money(sub)+'</button></div></div>','home');
+    $app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const id=b.dataset.m; S.cart[id]=Math.max(0,(S.cart[id]||0)+(+b.dataset.d)); if(!S.cart[id]) delete S.cart[id]; save(); draw(); });
+    $app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ delete S.cart[b.dataset.rm]; save(); draw(); });
+  };
+  draw();
+}
+/* étape 2 : la caisse — récapitulatif, mode de réception puis UN SEUL
+   paiement pour toute la commande. Adaptation BF du vCheckout du ZIP :
+   pilote BF = retrait en pharmacie seul (livraison masquée, comme
+   avant) ; frais de transaction (1,25 %, mêmes que payFlow) affichés
+   AVANT le paiement ; connexion exigée au moment de payer ; commande
+   synchronisée au backend (AFK.syncOrder) — aucun paiement simulé. */
+function vCheckout(){
+  let mode='pickup', addr=''; /* Pilote BF : livraison masquée — retrait en pharmacie seul */
+  const draw=()=>{
+    const items=Object.entries(S.cart);
+    if(!items.length) return go('#/cart');
     const sub=cartTotal(), del=mode==='delivery'?1000:0, hasRx=items.some(([id])=>{ const m=medById(id); return !!(m&&m.rx); });
     /* Frais de transaction (1,25 %, mêmes que payFlow) affichés AVANT le
        paiement : le montant annoncé sur le bouton est le montant débité. */
     const txFee=Math.round((sub+del)*0.0125), grandTotal=sub+del+txFee;
-    screen(topbar(t('my_cart'), t('cart_n',{n:cartCount()}))+'<div class="scroll">'+
-      /* Article retiré du catalogue : ligne « produit indisponible » avec
-         retrait du panier, au lieu d'une exception qui casse l'écran. */
-      items.map(([id,q])=>{ const m=medById(id);
-        if(!m) return '<div class="med"><div class="h"><span><b>'+t('item_unavailable')+'</b><small>'+t('cart_n',{n:q})+'</small></span><button class="lnk" data-rm="'+id+'">'+t('remove_item')+'</button></div></div>';
-        return '<div class="med"><div class="h"><span><b>'+esc(m.name)+'</b><small>'+money(m.price)+' × '+q+'</small></span><span class="qty"><button data-m="'+id+'" data-d="-1">−</button>'+q+'<button data-m="'+id+'" data-d="1">+</button></span></div></div>'; }).join('')+
+    screen(topbar(t('checkout'), t('cart_n',{n:cartCount()}))+'<div class="scroll">'+chkSteps(1)+
+      '<div class="card sum"><div class="h">'+t('order_recap')+'</div>'+items.map(([id,q])=>{ const m=medById(id); return m?'<div class="kv"><span>'+esc(m.name)+' × '+q+'</span><b>'+money(m.price*q)+'</b></div>':''; }).join('')+'<button class="lnk2" data-go="#/cart">'+t('edit_cart')+'</button></div>'+
       '<div class="sec">'+t('receive')+'</div><div class="chips"><button class="chip on" data-mo="pickup">'+t('pickup')+'</button></div>'+
-      (mode==='delivery'?'<div class="f" style="margin-top:12px"><label>'+t('address')+'</label><input id="ad" placeholder="'+t('address_ph')+'" value="'+esc(addr)+'"></div>':'<div class="alert green" style="margin-top:12px">'+I('store','sm')+'<span>'+t('pickup_note')+'</span></div>')+
+      '<div class="alert green" style="margin-top:12px">'+I('store','sm')+'<span>'+t('pickup_note')+'</span></div>'+
       '<div class="card" style="margin-top:12px"><div class="kv"><span>'+t('subtotal')+'</span><b>'+money(sub)+'</b></div>'+(del?'<div class="kv"><span>'+t('delivery')+'</span><b>'+money(del)+'</b></div>':'')+'<div class="kv"><span>'+t('tx_fee')+'</span><b>'+money(txFee)+'</b></div><div class="kv total"><span style="color:var(--ink);font-weight:700">'+t('total')+'</span><b>'+money(grandTotal)+'</b></div></div>'+
       (hasRx?'<div class="alert orange">'+I('alert','sm')+'<span>'+t('rx_note')+'</span></div>':'')+
       '<div style="margin-top:16px"><button class="btn blue" id="pm">'+t('pay_mobile')+' ('+money(grandTotal)+')</button><p class="demo" style="margin-top:10px">'+t('online_only')+'</p></div></div>','home');
-    const ad=document.getElementById('ad'); if(ad) ad.oninput=()=>{ addr=ad.value; ad.parentNode.classList.remove('err'); };
-    $app.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const id=b.dataset.m; S.cart[id]=Math.max(0,(S.cart[id]||0)+(+b.dataset.d)); if(!S.cart[id]) delete S.cart[id]; save(); draw(); });
-    $app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{ delete S.cart[b.dataset.rm]; save(); draw(); });
-    $app.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{ mode=b.dataset.mo; draw(); });
-    const check=()=>{ if(mode==='delivery' && !addr.trim()){ const a=document.getElementById('ad'); a.parentNode.classList.add('err'); toast(t('address_req')); return false; } return true; };
+    const check=()=>{ if(mode==='delivery' && !addr.trim()){ toast(t('address_req')); return false; } return true; };
     const place=(pay)=>{
       /* M4 : en connecté, la commande ne contient que des produits du
          backend ; sans aucun produit disponible, on s'arrête avec un
@@ -986,7 +1037,7 @@ function vCart(){
         if(!Object.keys(orderItems).length){ toast(t('pharmacy_backend_only')); return; }
       }
       const o={id:'CMD-'+String(Date.now()).slice(-6), pid:S.who, items:orderItems, total:sub+del, mode, pay:pay||null, at:Date.now(), addr:mode==='delivery'?addr:'', ns:0}; S.orders.unshift(o); S.cart={}; addNotif('bag',t('n_order_t'),o.id+' · '+money(o.total)); save(); if(window.AFK) AFK.syncOrder(o).then(r=>{ if(r) save(); }); go('#/ordered/'+o.id); };
-    document.getElementById('pm').onclick=()=>{ if(!requireLogin('#/cart','login_required_text')) return; if(check()) payFlow(sub+del, p=>place(p)); };
+    document.getElementById('pm').onclick=()=>{ if(!requireLogin('#/checkout','login_required_text')) return; if(check()) payFlow(sub+del, p=>place(p)); };
   };
   draw();
 }
@@ -1701,11 +1752,22 @@ function route(){
      ÉTAIT la démo). */
   if(guestReal()) stripDemoLocal();
   const h=(location.hash||'#/home').replace(/^#\/?/,''); const [p,...a]=h.split('/');
-  /* Espaces personnels en invité réel : écran verrouillé, jamais les
-     données fictives de la démonstration (routes directes comprises). */
+  /* Espaces personnels en invité réel : jamais les données fictives
+     de la démonstration (routes directes comprises). Depuis la v29,
+     plus d'écran interstitiel « Espace personnel » : redirection
+     directe vers l'écran compte (comportement de la garde du routeur
+     du ZIP Bénin v3.19), la destination touchée est conservée dans
+     pendingLogin et reprise après connexion réussie — même mécanisme
+     de retour que requireLogin (caisse). La protection ne change
+     pas : aucune donnée personnelle n'est rendue sans compte, seul
+     le parcours de navigation change. */
   if(guestReal()){
-    const LOCKED = { record:['tile_record','record'], appts:['tile_appts','home'], pharmacy:['tile_pharmacy','home'], cart:['my_cart','home'], orders:['my_orders','profile'], order:['my_orders','profile'], ordered:['my_orders','profile'], payments:['my_payments','profile'], payment:['my_payments','profile'], family:['my_family','family'], card:['tile_card','profile'], insurance:['ins_title','profile'], notifs:['notifications','home'] };
-    if(LOCKED[p]) return vLocked(LOCKED[p][0], LOCKED[p][1]);
+    const LOCKED = ['record','appts','pharmacy','cart','checkout','orders','order','ordered','payments','payment','family','card','insurance','notifs'];
+    if(LOCKED.includes(p)){
+      pendingLogin = { next: '#/'+h, msg: 'login_required_text', armed: true };
+      history.replaceState(null,'','#/account');
+      return vAccount();
+    }
   }
   /* Action en attente de connexion : conservée tant qu'on est sur
      l'écran compte (ou qu'on vient d'y être envoyé par requireLogin),
@@ -1725,6 +1787,7 @@ function route(){
     case 'booked': return vBooked(a[0]);
     case 'pharmacy': return vPharmacy();
     case 'cart': return vCart();
+    case 'checkout': return vCheckout();
     case 'ordered': return vTrack(a[0], true);
     case 'order': return vTrack(a[0], false);
     case 'orders': return vOrders();

@@ -266,3 +266,96 @@ Quatre constats majeurs de l'audit du 02/12 corrigés, design inchangé :
 - i18n : 4 clés nouvelles ×3 langues (reload_failed, family_none_real, order_local_only, pharmacy_backend_only) — parité FR = EN = AR = 540 clés.
 - Tests : node --check sur les 5 fichiers JS ; scan octet du marqueur de masquage = 0 ; harnais faux-DOM sur le code réel (faux backend journalisé) — 8 scénarios, 51 assertions, toutes vertes : (S1) session restaurée + stock en panne → dossier et RDV relus, conduite affichée, note privée jamais affichée, requête consultations sans notes ni select=* ; (S2) stock vide → relecture faite, réponse consultations sans colonne notes traitée sans plantage ; (S3) réseau entièrement en panne → message honnête « non chargé » sur l'accueil et le dossier, aucune donnée fabriquée ; (S4) membre réel rattaché → identité backend affichée (pas le fictif), zéro register_family_member pour un profil démo ; (S5) aucun membre → état vide honnête, zéro enregistrement démo ; (S6) catalogue backend → seuls les produits backend, commande transmise (POST orders + payments, marquée synchronisée) ; (S7) commande 100 % locale en connecté → aucun POST, marquée localOnly, message clair au suivi ; (S8) régressions : splash, présentation P5, invité réel verrouillé sans fictif, démo complète (famille + catalogue), sortie de démo propre.
 - Limites honnêtes : les rattachements de famille créés AVANT la v27 portent les données du profil local d'alors dans la base elle-même — la v27 empêche tout nouvel enregistrement fictif et tout affichage de membre non rattaché, mais ne nettoie pas rétroactivement la base. La liste des membres n'est connue qu'après un premier rattachement (familyMap) : l'app ne télécharge pas encore la liste complète des membres liés au compte à la connexion.
+
+=== v28 (04/12/2026) — Portages depuis le ZIP Bénin v3.19 (logo, carrousel, pharmacie) ===
+Sur instruction de Maiga : reprendre du ZIP v3.19 (branche Bénin de la
+même souche) uniquement le logo, le carrousel d'intro et le parcours
+pharmacie. Sauvegarde préalable : site-patient-bf-pre-v28-2026-12-04/.
+Aucun déploiement (en attente du test de Maiga). Assets ?v=28, SW v22.
+- Logo (retour client du 03/12 « logo trop gros », tailles du ZIP) :
+  splash — image de base 220 → 170 px, marque effective 120 → 108 px,
+  nom 34 → 27 px ; en-tête de langue 64 → 54 px. Déjà alignés, inchangés :
+  lang-logo 54 px (30 px dans .lang-head), nc-logo 108 px, nc-mark 48 px,
+  reçu 34 px, accueils 30 px. Notre logo et le nom « AfrikSol Santé »
+  sont conservés.
+- Carrousel d'intro : la présentation P5 devient le carrousel du ZIP —
+  piste horizontale scroll-snap (glissement), défilement automatique
+  ~4,5 s avec pause après un geste, points cliquables, bouton
+  Suivant/Commencer, « Passer ». Visuels : les 3 illustrations santé
+  génériques du ZIP (assets/onb-1/2/3.jpg, vérifiées une à une : aucun
+  contenu béninois), icône de secours si l'image manque. Textes :
+  inchangés (nos clés BF intro_1..3 — le texte du ZIP citait le 112,
+  non repris). Parcours inchangé : affiché une seule fois (introSeen),
+  choix de langue + Se connecter / S'inscrire / Continuer sans compte
+  en bas, ensuite accueil direct comme avant.
+- Pharmacie : le diff avec le ZIP montrait un catalogue et un annuaire
+  quasi identiques (les nôtres sont même en avance : filtrage backend
+  M4, annuaire apparié, échappement HTML). Le vrai écart était le
+  parcours d'achat : le ZIP sépare panier (étape 1) et caisse (étapes
+  2-3), le nôtre fusionnait tout sur un écran. Porté : indicateur
+  d'étapes (Panier → Retrait → Paiement ; « Retrait » remplace
+  « Livraison », la livraison reste masquée pour le pilote BF), écran
+  Caisse séparé (#/checkout) avec récapitulatif + « Modifier le
+  panier », bouton « Ajouter d'autres produits » dans le panier, toast
+  « Ajouté au panier », barre panier enrichie (articles · total,
+  « Vous payez une seule fois, à la fin », Passer à la caisse).
+  Conservés à l'identique : filtrage backend M4 (produits partenaires
+  uniquement en connecté), frais de transaction 1,25 % affichés avant
+  paiement (montant du bouton = montant débité : 500 → 506 FCFA),
+  connexion exigée au moment de payer (retour sur #/checkout après
+  connexion), synchronisation AFK.syncOrder, lignes « produit
+  indisponible », verrouillage invité réel (pharmacie, panier ET
+  caisse). Écartés du ZIP : ses données fictives et paiements simulés,
+  la livraison (masquée côté BF, le backend la supporte déjà), ses
+  verrous LOCKS (notre modèle invité/démo/connexion au paiement est
+  plus fin), son historique de paiements fictif béninois.
+- i18n : 12 clés nouvelles ×3 langues (cs_cart, cs_pickup, cs_pay,
+  next, start, order_recap, edit_cart, add_more, added_cart,
+  keep_adding, checkout, pickup_next), libellés repris du ZIP adaptés
+  au BF. Aucune chaîne béninoise ajoutée (scan 112/+229/ARCH/FedaPay/
+  MoMo/Cotonou/Bénin : zéro occurrence nouvelle).
+- Tests : node --check sur les 5 fichiers JS ; diff complet relu ;
+  harnais jsdom sur l'app réelle servie en local — 29 assertions
+  vertes : premier lancement (carrousel, 3 slides, images, Suivant →
+  Commencer, invité → accueil, introSeen + langue persistés, aucun
+  « 112 »), retour (accueil direct, pas de carrousel), avance
+  automatique après ~4,5 s, parcours démo pharmacie (catalogue 12
+  produits, ajout → barre enrichie, panier avec étapes + addmore,
+  caisse avec récapitulatif, frais affichés, bouton de paiement réel),
+  zéro erreur JS sur les 3 scénarios.
+- Limite honnête : en mode connecté, le catalogue dépend du backend
+  (M4) — le parcours panier → caisse connecté n'a pas pu être rejoué
+  en harnais local (pas de session réelle) ; il réutilise sans
+  modification le code de validation/synchronisation de la v27,
+  simplement déplacé de vCart vers vCheckout. À valider au test
+  téléphone de Maiga, en démo puis en connecté.
+
+=== v29 (04/12/2026) — Redirection directe vers la connexion (retour client) ===
+- Demande du client après test de l'aperçu v28 : en mode invité, toucher
+  une fonctionnalité exigeant un compte (Famille, Dossier médical…)
+  affichait un écran interstitiel « Espace personnel » avec 3 boutons.
+  Le client veut que l'utilisateur arrive DIRECTEMENT sur la page de
+  connexion/création de compte — comportement du ZIP Bénin v3.19 (sa
+  garde du routeur redirige de force vers le login).
+- Changement (navigation uniquement, protection inchangée) :
+  * Garde du routeur (invité réel) : les routes verrouillées (record,
+    appts, pharmacy, cart, checkout, orders, order, ordered, payments,
+    payment, family, card, insurance, notifs) ne rendent plus vLocked ;
+    elles posent pendingLogin {next: route touchée} et redirigent
+    (replaceState) vers #/account, rendu immédiat de vAccount — calqué
+    sur la garde du ZIP (S.next + replaceState + vAuth).
+  * Retour après connexion : celui du ZIP et de notre caisse — après
+    connexion réussie, vWelcome reprend pendingLogin.next et renvoie
+    l'utilisateur sur la fonctionnalité touchée.
+  * Tuiles à cadenas de l'accueil invité : elles naviguent désormais
+    directement vers leur route (la garde redirige), au lieu d'ouvrir
+    la feuille lockSheet.
+  * vLocked et lockSheet ne sont plus appelés (conservés pour
+    référence, commentaires mis à jour). backend.js intact ; aucune
+    donnée personnelle n'est rendue sans compte ; l'écran compte
+    conserve le bouton « Découvrir la démonstration » et la barre de
+    navigation (le parcours invité n'est pas un cul-de-sac).
+- Version : assets ?v=29, cache service worker afriksolsante-bf-v23.
+  Sauvegarde préalable : site-patient-bf-pre-v29-2026-12-04/.
+  Aperçu mis à jour et redéployé (preview-v28.vercel.app) ; production
+  patient.afriksolai.com inchangée (v27).
