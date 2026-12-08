@@ -785,10 +785,31 @@ function bStep2(){
 }
 function bStep3(){
   if(!B.type||!B.spec||!D.FACILITIES[B.type]) return go('#/book');
-  const L3=[...D.FACILITIES[B.type]].sort((a,b)=>a.km-b.km);
-  screen(bookTop(3,t('facility'))+'<div class="list">'+L3.map(f=>'<button class="row" data-f="'+f.id+'"><span class="tx"><b>'+esc(f.name)+'</b><small>'+esc(f.area)+' · '+fmtKm(f.km)+' · '+t('n_docs',{n:f.docs})+'</small></span>'+I('chev','sm chev')+'</button>').join('')+'</div></div>','appt');
-  $app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ B.fac=b.dataset.f; go('#/book/4'); });
-  bindWho(()=>go('#/book'));
+  const drawRows=(list, real)=>{
+    screen(bookTop(3,t('facility'))+'<div class="list">'+list.map(f=>'<button class="row" data-f="'+f.id+'"><span class="tx"><b>'+esc(f.name)+'</b><small>'+(real?esc(f.area):esc(f.area)+' · '+fmtKm(f.km)+' · '+t('n_docs',{n:f.docs}))+'</small></span>'+I('chev','sm chev')+'</button>').join('')+'</div></div>','appt');
+    $app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{ const f=list.find(x=>x.id===b.dataset.f); B.fac=f.id; B.orgId=f.orgId||null; B.facName=f.name; go('#/book/4'); });
+    bindWho(()=>go('#/book'));
+  };
+  const drawStatic=()=>drawRows([...D.FACILITIES[B.type]].sort((a,b)=>a.km-b.km), false);
+  /* Connecté : la liste vient de l'annuaire RÉEL du serveur (RPC
+     directory_organizations) — seuls les établissements de soins du
+     type choisi, pharmacies exclues. C'est ce qui rend l'Hôpital
+     pilote (et les cabinets) réservables : ils n'existent pas dans la
+     liste locale figée. Nature backend → type du parcours : hospital →
+     pub ; clinic → clin, sauf « Cabinet… » → cab. Invité ou échec de
+     l'annuaire : liste locale inchangée. */
+  if(window.AFK && AFK.connected && AFK.connected() && AFK.directoryFacilities){
+    screen(bookTop(3,t('facility'))+'<div class="card empty" style="margin-top:10px"><div class="spin" style="margin:0 auto"></div><p style="margin-top:10px">'+t('loading_facilities')+'</p></div></div>','appt');
+    AFK.directoryFacilities().then(orgs=>{
+      if(location.hash.indexOf('#/book/3')!==0) return;
+      const typeOf=o=> o.kind==='hospital' ? 'pub' : o.kind==='clinic' ? (/^cabinet/i.test(o.name||'')?'cab':'clin') : null;
+      const real=(orgs||[]).filter(o=>typeOf(o)===B.type).map(o=>({ id:'org:'+o.id, orgId:o.id, name:o.name, area:[o.address,o.city].filter(Boolean).join(' · ')||o.city||'' }));
+      if(!real.length){ drawStatic(); return; }
+      drawRows(real, true);
+    }).catch(()=>{ if(location.hash.indexOf('#/book/3')===0) drawStatic(); });
+    return;
+  }
+  drawStatic();
 }
 function slotsFor(docId){
   const out=[]; const base=new Date(); base.setHours(0,0,0,0);
@@ -800,7 +821,9 @@ function slotsFor(docId){
 }
 function bStep4(){
   if(!B.type||!B.spec||!B.fac) return go('#/book');
-  const fac=D.FACILITIES[B.type].find(f=>f.id===B.fac); if(!fac) return go('#/book');
+  /* Établissement local (liste figée) ou réel (annuaire, étape 3
+     connectée : B.orgId + B.facName portent l'identité). */
+  const fac=D.FACILITIES[B.type].find(f=>f.id===B.fac) || (B.orgId ? {id:B.fac, name:B.facName, km:null} : null); if(!fac) return go('#/book');
   const fee=D.FACILITY_TYPES.find(f=>f.id===B.type).fee;
   let keepScroll=0;
   const dayKey = ts => { const d=new Date(ts); return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); };
@@ -816,7 +839,7 @@ function bStep4(){
       /* Filtre matin / après-midi sur les créneaux (cahier P12–P14). */
       '<div class="chips" style="margin-bottom:12px">'+[['all','all'],['am','slots_morning'],['pm','slots_afternoon']].map(([k,lk])=>'<button class="chip '+((B.slotHalf||'all')===k?'on':'')+'" data-half="'+k+'">'+t(lk)+'</button>').join('')+'</div>'+
       docs.map(d=>{ const sl=slotsOf(d).slice().sort((a,b)=>a-b).filter(s=>{ if(B.slotDay && dayKey(s)!==B.slotDay) return false; if(!B.slotHalf||B.slotHalf==='all') return true; const hh=new Date(s).getHours(); return B.slotHalf==='am'?hh<12:hh>=12; }); return '<div class="doc"><div class="h"><span class="av">'+d.ini+'</span><span><b>'+esc(d.name)+'</b><small>'+esc(d.specLabel||t('spec_'+B.spec))+'</small>'+(d.rating?'<div class="star">★ '+d.rating+' <span style="color:var(--mute);font-weight:500">('+d.reviews+')</span></div>':'')+'</span></div>'+
-        '<div class="info">'+esc(fac.name)+(d.exp?' · '+t('years_exp',{n:d.exp}):'')+' · '+fmtKm(fac.km)+'</div><div class="slots">'+
+        '<div class="info">'+esc(fac.name)+(d.exp?' · '+t('years_exp',{n:d.exp}):'')+(fac.km!=null?' · '+fmtKm(fac.km):'')+'</div><div class="slots">'+
         (sl.length?sl.map(s=>'<button class="slot '+(B.doc===d.id&&B.when===s?'on':'')+'" data-d="'+d.id+'" data-s="'+s+'">'+fmtDate(s,{weekday:'short',day:'numeric'})+' · '+ISO(fmtTime(s))+'</button>').join(''):'<span style="font-size:13px;color:var(--mute)">'+t('no_slots')+'</span>')+
         '</div><button class="btn" data-pick="'+d.id+'" '+(B.doc===d.id&&B.when?'':'disabled')+'>'+t('choose_doc')+' · '+money(fee)+'</button></div>'; }).join('')+'</div>','appt');
     const sc=$app.querySelector('.scroll'); sc.scrollTop=keepScroll;
@@ -831,8 +854,8 @@ function bStep4(){
      backend (par nom) + médecins renvoyés par directory_doctors → médecins
      réels et créneaux libres get_free_slots (3 prochains jours). Au moindre
      écart ou échec, retour exact au flux de démonstration ci-dessus. */
-  const orgId=(window.AFK && AFK.connected() && AFK.patient() && AFK.orgByName)
-    ? AFK.orgByName[String(fac.name||'').split('—')[0].trim().toLowerCase()] : null;
+  const orgId=B.orgId || ((window.AFK && AFK.connected() && AFK.patient() && AFK.orgByName)
+    ? AFK.orgByName[String(fac.name||'').split('—')[0].trim().toLowerCase()] : null);
   if(!orgId || !AFK.directoryDoctors || !AFK.freeSlots){ drawDemo(); return; }
   screen(bookTop(4,t('doctor'))+'<div class="card empty" style="margin-top:10px"><div class="spin" style="margin:0 auto"></div><p style="margin-top:10px">'+t('loading_doctors')+'</p></div></div>','appt');
   const isoDay=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');

@@ -986,8 +986,16 @@
     });
   }
 
+  /* Annuaire réel exposé pour le parcours rendez-vous (étape 3) :
+     promesse partagée — AFK.directoryFacilities() la renvoie, et
+     AFK.directoryOrgs est alimenté dès réception. */
+  var dirPromise = pub('/rest/v1/rpc/directory_organizations', { method: 'POST', body: '{}' });
+  AFK.directoryOrgs = null;
+  AFK.directoryFacilities = function () { return dirPromise; };
+  dirPromise.then(function (d) { if (Array.isArray(d)) AFK.directoryOrgs = d; }, function () {});
+
   Promise.all([
-    pub('/rest/v1/rpc/directory_organizations', { method: 'POST', body: '{}' }),
+    dirPromise,
     pub('/rest/v1/pharmacy_stock?select=org_id,price_fcfa,quantity,products(id,name,description,unit,requires_prescription)&quantity=gt.0'),
     pub('/rest/v1/insurance_plans?select=id,code,name,price_fcfa,installments&is_active=eq.true')
   ]).then(function (res) {
