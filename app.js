@@ -772,7 +772,7 @@ function bStep2(){
     q=(q||'').toLowerCase();
     let list=D.SPECIALTIES.filter(s=>t('spec_'+s).toLowerCase().includes(q));
     if(cur().child) list=['ped'].concat(list.filter(s=>s!=='ped')).filter(s=>t('spec_'+s).toLowerCase().includes(q));
-    const html = list.map(s=>{ const ds=D.doctorsFor('x',s); const n=12+(s.length*7)%30; return '<button class="row" data-sp="'+s+'"><span class="tx"><b>'+t('spec_'+s)+'</b><small>'+t('n_docs',{n})+' · '+ds[0].name+'</small></span>'+I('chev','sm chev')+'</button>'; }).join('') || '<div class="empty">'+t('nothing')+'</div>';
+    const html = list.map(s=>'<button class="row" data-sp="'+s+'"><span class="tx"><b>'+t('spec_'+s)+'</b></span>'+I('chev','sm chev')+'</button>').join('') || '<div class="empty">'+t('nothing')+'</div>';
     const box=$app.querySelector('#sl');
     if(box){ box.innerHTML=html; bind(); return; }
     screen(bookTop(2,t('specialty'))+'<div class="search" style="margin:0 0 12px">'+I('search','sm')+'<input id="sq" placeholder="'+t('search_spec')+'"></div><div class="list" id="sl">'+html+'</div></div>','appt');
@@ -834,6 +834,7 @@ function bStep4(){
     const dayTs=[]; { const seen={}; docs.forEach(d=>slotsOf(d).forEach(s=>{ const k=dayKey(s); if(!seen[k]){ seen[k]=1; dayTs.push(s); } })); dayTs.sort((a,b)=>a-b); }
     if(B.slotDay && !dayTs.some(ts=>dayKey(ts)===B.slotDay)) B.slotDay=null;
     screen(bookTop(4,t('doctor'))+'<div style="font-size:13px;color:var(--mute);margin-bottom:10px">'+esc(fac.name)+' · '+t('spec_'+B.spec)+'</div>'+
+      (B.specNotice?'<div class="alert blue" style="margin-bottom:12px">'+I('info','sm')+'<span>'+esc(B.specNotice)+'</span></div>':'')+
       /* Filtre par jour des créneaux (cahier P12–P14). */
       '<div class="chips" style="margin-bottom:8px"><button class="chip '+(!B.slotDay?'on':'')+'" data-day="">'+t('all')+'</button>'+dayTs.map(ts=>'<button class="chip '+(B.slotDay===dayKey(ts)?'on':'')+'" data-day="'+dayKey(ts)+'">'+fmtDate(ts,{weekday:'short',day:'numeric'})+'</button>').join('')+'</div>'+
       /* Filtre matin / après-midi sur les créneaux (cahier P12–P14). */
@@ -870,11 +871,27 @@ function bStep4(){
           const slots=per.flat().filter(s=>s && s.is_free).map(s=>Date.parse(s.slot_at)).filter(x=>x>Date.now()).sort((a,b)=>a-b);
           const nm=String(rd.full_name||'').trim();
           const parts=nm.replace(/^Dr\.?\s+/i,'').split(/\s+/);
-          return { doc:{id:rd.doctor_id, name:/^Dr/i.test(nm)?nm:'Dr '+nm, ini:((parts[0]||'?')[0]+(parts.length>1?parts[parts.length-1][0]:'')).toUpperCase(), specLabel:rd.specialty||null}, slots };
+          return { doc:{id:rd.doctor_id, name:/^Dr/i.test(nm)?nm:'Dr '+nm, ini:((parts[0]||'?')[0]+(parts.length>1?parts[parts.length-1][0]:'')).toUpperCase(), specLabel:rd.specialty||null, specRaw:rd.specialty||null}, slots };
         }))).then(list=>{
           if(location.hash.indexOf('#/book/4')!==0) return;
           const byId={}; list.forEach(x=>{ byId[x.doc.id]=x.slots; });
-          draw(list.map(x=>x.doc), d=>byId[d.id]||[]);
+          /* Filtre par la spécialité choisie à l'étape 2, sur la
+             spécialité RÉELLE du médecin (specRaw, texte libre du
+             profil, accents ignorés). Sans spécialité déclarée, le
+             médecin est rangé en Médecine générale — et c'est ce qui
+             est affiché, au lieu de la spécialité choisie. Si aucun
+             médecin ne correspond, tous sont affichés avec un avis
+             explicite plutôt qu'un écran vide. */
+          const SPEC_RE={ gen:/general|medecine generale/, ped:/pediatr/, gyn:/gyn/, rad:/radio/, card:/cardio/, surg:/chirurg/, oph:/ophtalm/, derm:/dermat/, ent:/orl|oto/, dent:/dent|stomat/ };
+          const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+          list.forEach(x=>{ if(!x.doc.specLabel) x.doc.specLabel=t('spec_gen'); });
+          let shown=list; B.specNotice=null;
+          const re=SPEC_RE[B.spec];
+          if(re){
+            const f=list.filter(x=>{ const s=norm(x.doc.specRaw); return B.spec==='gen' ? (!s || re.test(s)) : re.test(s); });
+            if(f.length) shown=f; else B.specNotice=t('spec_no_match',{spec:t('spec_'+B.spec)});
+          }
+          draw(shown.map(x=>x.doc), d=>byId[d.id]||[]);
         });
     });
   }).catch(()=>{ if(location.hash.indexOf('#/book/4')===0) drawDemo(); });
